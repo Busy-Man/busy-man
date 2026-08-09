@@ -647,7 +647,12 @@ export function createWorld(container, opts = {}) {
       kind: "turn",
       s: h.s,
       arrow: h.dir === "left" ? "←" : h.dir === "right" ? "→" : "↑",
-      text: h.dir === "left" ? "왼쪽" : h.dir === "right" ? "오른쪽" : "직진",
+      text:
+        h.dir === "left"
+          ? "왼쪽으로 꺾으세요"
+          : h.dir === "right"
+            ? "오른쪽으로 꺾으세요"
+            : "그대로 직진하세요",
       lane: h.dir === "left" ? 0 : h.dir === "right" ? 2 : 1, // onNavHint용
       resolved: false,
       announced: false,
@@ -1248,7 +1253,7 @@ function createEvents(
         kind: "construction",
         s: Math.max(centerS - durationToDistance(BARR_LEAD_SEC) - 6, navFloor),
         arrow: "⚠",
-        text: `주의!! ${LANE_NAME[lane]} 공사 중`,
+        text: `${LANE_NAME[lane]} 차선 공사 중! 피해 가세요`,
         lane, // phone.pushMap(event)이 event.lane으로 읽는다 — 막힌(피해야 할) 차선
       });
     } else {
@@ -1310,7 +1315,7 @@ function createEvents(
         kind: "traffic",
         s: Math.max(startS - 6, navFloor),
         arrow: "↑",
-        text: `${LANE_NAME[safeLane]}로 건너기`,
+        text: `${LANE_NAME[safeLane]} 차선으로 건너세요`,
         lane: safeLane, // phone.pushMap(event)이 event.lane으로 읽는다 — 건너야 할(안전한) 차선
       });
     }
@@ -2046,7 +2051,7 @@ function computeGateEvents(placements, routeNames, segments) {
         s: nearestArcLength(segments, gx, gz),
         door,
         arrow: DOOR_ARROW[door],
-        text: DOOR_NAME[door],
+        text: `${DOOR_NAME[door]}으로 들어가세요`,
         resolved: false, // 맞는 문으로 통과하면 true — 그 뒤로는 다시 판정 안 함
         announced: false, // 안내를 이미 띄웠으면 true — 되돌아가면 다시 false로
       });
