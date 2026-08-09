@@ -39,17 +39,58 @@ tryPlayBgm();
 addEventListener("pointerdown", tryPlayBgm, { once: true });
 addEventListener("keydown", tryPlayBgm, { once: true });
 
+let gameStarted = false;
+
+// 설정 모달 — 시작 화면·게임플레이 중 어디서나 같은 컴포넌트 하나를 연다(요구사항).
+// 시작 화면 시점엔 phone·quiz가 아직 없으므로, 그 둘에 손대는 일은 훅으로 미뤄
+// startGame() 안에서 등록한다 — 그전엔 훅이 비어 있어 아무 일도 안 한다.
+let settingsOpen = false;
+let onSettingsOpenHook = null;
+let onSettingsCloseHook = null;
+function openSettings() {
+  if (settingsOpen) return;
+  settingsOpen = true;
+  settings.show({ showMainButton: gameStarted });
+  if (onSettingsOpenHook) onSettingsOpenHook();
+}
+function closeSettings() {
+  if (!settingsOpen) return;
+  settingsOpen = false;
+  settings.hide();
+  if (onSettingsCloseHook) onSettingsCloseHook();
+}
+const settings = makeSettingsModal({
+  bgm,
+  initialSfxVolume: window.__sfxVolume,
+  onSfxVolume: (v) => {
+    window.__sfxVolume = v;
+  },
+  onGoMain: () => location.reload(),
+  onRequestClose: closeSettings,
+});
+settings.button.addEventListener("click", () => {
+  if (settingsOpen) closeSettings();
+  else openSettings();
+});
+document.body.append(settings.button, settings.panel);
+
 // quiz.js는 mountQuiz 직후부터 자체 타이머로 질문 주기를 세므로 시작 전에는
 // 표지만 렌더링한다. 월드·폰·퀴즈는 체크인 버튼을 누른 뒤 함께 만든다.
-const startScreen = makeStartScreen(startGame);
+const startScreen = makeStartScreen(startGame, openSettings);
 document.body.appendChild(startScreen.el);
 
-// "출근 시작" 버튼도 스페이스로 누를 수 있어야 한다(요구사항, 클릭은 유지) — 스페이스는
-// 확인·출근시작·다시 시작 같은 긍정 동작, esc는 설정·취소 쪽이라 시작 화면엔 아직
-// esc로 할 일이 없다(설정 버튼은 게임이 시작된 뒤에만 생긴다).
-let gameStarted = false;
+// "출근 시작" 버튼도 스페이스로 누를 수 있어야 한다(요구사항, 클릭은 유지) — esc는 이제
+// 시작 화면에서도 설정을 연다(요구사항). gameStarted가 되는 순간 이 리스너는 완전히
+// 손을 떼고, 이후 esc·space 라우팅은 startGame() 안의 리스너가 전담한다.
 addEventListener("keydown", (e) => {
   if (gameStarted) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    if (settingsOpen) closeSettings();
+    else openSettings();
+    return;
+  }
+  if (settingsOpen) return;
   if (e.key === " ") {
     e.preventDefault();
     startGame();
@@ -93,6 +134,18 @@ async function startGame() {
 
   phone = mountPhone(document.body, { content, state });
   let quiz = mountQuiz(document.body, { content, state });
+  // 설정이 열리는 동안 폰을 내리고(치팅 방지) 퀴즈 진행을 멈춘다(요구사항) — world·quiz는
+  // restart()에서 재대입되지만 클로저로 잡아 두면 재시작 뒤에도 최신 인스턴스를 그대로
+  // 가리킨다(다시 등록할 필요 없음).
+  onSettingsOpenHook = () => {
+    phone.setVisible(false);
+    quiz.setPaused(true);
+  };
+  onSettingsCloseHook = () => {
+    quiz.setPaused(false);
+    if (!world.arrived && !timedOut) phone.setVisible(true);
+  };
+  settings.button.style.display = "block";
   // 첫 렌더에서 지오메트리 업로드와 셰이더 준비가 일어나므로 로딩 화면 뒤에서
   // 한 번 먼저 그린다. 에셋은 준비됐는데 화면을 연 직후 한 박자 멈추는 현상을 줄인다.
   world.render();
@@ -120,9 +173,14 @@ async function startGame() {
   // 했으므로(파일 상단 주석) 이 라우팅도 A(main.js) 몫이다.
   addEventListener("keydown", (e) => {
     // 스페이스 = 확인·긍정(다시 시작 확인모달의 "확인", 결과 화면의 "다시 시작"),
-    // esc = 설정·취소(같은 모달의 "취소", 결과 화면에서도 설정 열기) — 화면마다
-    // 이 둘로 고정한다(요구사항, 클릭 이벤트는 그대로 유지). 지금 떠 있는 화면을
-    // 우선순위로 먼저 보고, 해당하면 여기서 끝낸다 — R/이동 키 라우팅까지 내려가지 않는다.
+    // esc = 설정·취소(같은 모달의 "취소") — 화면마다 이 둘로 고정한다(요구사항,
+    // 클릭 이벤트는 그대로 유지). 지금 떠 있는 화면을 우선순위로 먼저 보고, 해당하면
+    // 여기서 끝낸다 — R/이동 키 라우팅까지 내려가지 않는다.
+    //
+    // 다시 시작 확인모달(confirmOpen)은 예외다 — 여기서만 esc가 설정이 아니라 기존처럼
+    // 확인모달을 닫는다(요구사항). 그 밖의 모든 상황(퀴즈가 뜬 동안 포함)에서는 esc가
+    // 무조건 설정을 최우선으로 연다 — 퀴즈는 quiz.setPaused로, 이동·타이머는 아래
+    // loop()의 settingsOpen 가드로 각각 멈춘다.
     if (confirmOpen) {
       if (e.key === " ") {
         e.preventDefault();
@@ -133,10 +191,18 @@ async function startGame() {
       }
       return;
     }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (settingsOpen) closeSettings();
+      else openSettings();
+      return;
+    }
     if (settingsOpen) {
-      if (e.key === "Escape") {
+      // 설정이 뜬 동안은 스페이스만 받는다(요구사항: 다른 모달과 같은 확인 규칙) —
+      // 슬라이더는 마우스 입력, 나머지 키는 무시.
+      if (e.key === " ") {
         e.preventDefault();
-        closeSettings();
+        settings.confirmMainAction();
       }
       return;
     }
@@ -145,21 +211,9 @@ async function startGame() {
       if (e.key === " ") {
         e.preventDefault();
         restart();
-      } else if (e.key === "Escape") {
-        e.preventDefault();
-        openSettings();
       } else if (e.key.toLowerCase() === "r") {
         e.preventDefault();
         restart();
-      }
-      return;
-    }
-    if (e.key === "Escape") {
-      // 퀴즈가 뜬 동안(isPaused())엔 열지 않는다 — 그 위에 얹어도 quiz.js의
-      // rAF 카운트다운(B 소유)을 이쪽에서 멈출 수 없다, R 가드와 같은 이유.
-      if (!isPaused()) {
-        e.preventDefault();
-        openSettings();
       }
       return;
     }
@@ -187,7 +241,10 @@ async function startGame() {
     }
   });
   addEventListener("keyup", (e) => {
-    if (e.key === " " && !world.arrived && !timedOut) {
+    // settingsOpen 가드가 없으면 설정이 뜬 동안 스페이스를 뗄 때 폰이 도로 올라온다 —
+    // keydown 쪽은 settingsOpen일 때 이 스페이스 분기까지 못 내려오지만(위 참고),
+    // keyup은 별도 리스너라 똑같이 막아야 한다(치팅 방지, 요구사항).
+    if (e.key === " " && !world.arrived && !timedOut && !settingsOpen) {
       phone.setVisible(true);
       return;
     }
@@ -205,7 +262,7 @@ async function startGame() {
   let clearTime = null;
   let timedOut = false; // 성공 제한 시간을 넘겨 실패한 상태
   let confirmOpen = false; // R로 띄운 "다시 시작" 확인 모달이 떠 있는 동안 true
-  let settingsOpen = false; // 설정 패널이 떠 있는 동안 true
+  // settingsOpen은 시작 화면에서도 같은 모달을 열어야 해서 모듈 최상단으로 옮겼다(위 참고).
   let restarting = false; // 새 월드 에셋이 준비되는 동안 업데이트를 멈춘다
   function isPaused() {
     return state.quizOpen;
@@ -283,38 +340,9 @@ async function startGame() {
     "position:fixed; top:2vh; left:1.8vh; z-index:10; display:flex; align-items:center; gap:1.7vh;";
   topLeft.append(timeBar.el, boostBar.el);
 
-  // 우측 상단 설정 버튼 — BGM/SFX 볼륨과 "메인 화면 가기"만 담는다(요구사항 범위).
-  // 결과 화면(z-index 20) 위에서도 눌려야 하므로("메인 화면 가기"가 거기서도 필요) 그보다
-  // 위, 퀴즈·R확인 모달(z-index 200~300)보다는 아래로 둔다 — 그 두 모달이 떠 있는 동안은
-  // 물리적으로 덮여 클릭도 안 된다.
-  const settings = makeSettingsPanel({
-    bgm,
-    initialSfxVolume: window.__sfxVolume,
-    onSfxVolume: (v) => {
-      window.__sfxVolume = v;
-    },
-    onGoMain: () => location.reload(),
-  });
-  function openSettings() {
-    settingsOpen = true;
-    settings.show();
-  }
-  function closeSettings() {
-    settingsOpen = false;
-    settings.hide();
-  }
-  settings.button.addEventListener("click", () => {
-    if (settingsOpen) closeSettings();
-    else openSettings();
-  });
+  // 설정 버튼·모달은 모듈 최상단에서 이미 만들어 붙여 뒀다(시작 화면과 공용, 위 참고).
 
-  document.body.append(
-    topLeft,
-    result.el,
-    restartConfirm.el,
-    settings.button,
-    settings.panel,
-  );
+  document.body.append(topLeft, result.el, restartConfirm.el);
 
   let last = performance.now();
   function loop(now) {
@@ -450,14 +478,25 @@ function makeBoostBar() {
   };
 }
 
-// 우측 상단 설정 버튼 + 패널. BGM/SFX 볼륨 슬라이더(기본 0.5)와 "메인 화면 가기"만
-// 담는다 — 요구사항 범위 밖의 항목(음소거, 화질 등)은 넣지 않는다.
-function makeSettingsPanel({ bgm, initialSfxVolume, onSfxVolume, onGoMain }) {
+// 화면 정중앙에 뜨는 통합 설정 모달(요구사항) — 시작 화면·게임플레이 중 어디서나 같은
+// 컴포넌트 하나를 연다. 진입점은 둘: 게임플레이 중엔 우측 상단 톱니바퀴(button, 게임이
+// 시작되기 전엔 숨김), 시작 화면에선 그쪽 자체 버튼(makeStartScreen 참고) — 둘 다 이
+// 모달을 그대로 연다. "메인 화면 가기"는 게임플레이 중에만 보인다(요구사항, 이미 시작
+// 화면이면 그 버튼 자체가 무의미하다) — show()에 넘기는 showMainButton으로 가른다.
+// z-index 500은 퀴즈(200대)·R확인모달(300)·시작화면(30)·결과(20) 전부보다 위다 —
+// "어떤 상호작용 중에도 최우선"(요구사항)을 레이어 순서로도 지킨다.
+function makeSettingsModal({
+  bgm,
+  initialSfxVolume,
+  onSfxVolume,
+  onGoMain,
+  onRequestClose,
+}) {
   const button = document.createElement("button");
   button.textContent = "⚙";
   button.setAttribute("aria-label", "설정");
   button.style.cssText = `
-    position:fixed; top:16px; right:16px; z-index:25;
+    display:none; position:fixed; top:16px; right:16px; z-index:25;
     width:40px; height:40px; border-radius:50%; border:0; cursor:pointer;
     background:rgba(27,29,33,0.55); color:#fff; font-size:18px;
     box-shadow:inset 0 0 0 1px rgba(255,255,255,0.18);
@@ -465,11 +504,27 @@ function makeSettingsPanel({ bgm, initialSfxVolume, onSfxVolume, onGoMain }) {
 
   const panel = document.createElement("div");
   panel.style.cssText = `
-    position:fixed; top:64px; right:16px; z-index:25; display:none;
-    background:#fff; color:#1B1D21; border-radius:14px; padding:18px 20px;
-    box-shadow:0 12px 40px rgba(0,0,0,0.3); width:220px;
+    position:fixed; inset:0; z-index:500; display:none;
+    align-items:center; justify-content:center; background:rgba(16,18,20,0.55);
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans KR",sans-serif;
   `;
+  const card = document.createElement("div");
+  card.style.cssText = `
+    position:relative; background:#fff; color:#1B1D21; border-radius:16px;
+    padding:28px 26px; box-shadow:0 18px 60px rgba(0,0,0,0.35); width:280px;
+  `;
+  const title = document.createElement("div");
+  title.textContent = "설정";
+  title.style.cssText =
+    "font-size:17px; font-weight:700; margin-bottom:18px; text-align:center;";
+  const closeBtn = document.createElement("button");
+  closeBtn.textContent = "×";
+  closeBtn.setAttribute("aria-label", "닫기");
+  closeBtn.style.cssText = `
+    position:absolute; top:14px; right:16px; border:0; background:none; cursor:pointer;
+    font-size:22px; line-height:1; color:#8A9099;
+  `;
+  closeBtn.addEventListener("click", onRequestClose);
 
   function makeSlider(labelText, initial, onInput) {
     const wrap = document.createElement("label");
@@ -498,19 +553,28 @@ function makeSettingsPanel({ bgm, initialSfxVolume, onSfxVolume, onGoMain }) {
   mainBtn.style.cssText = `
     font-family:inherit; font-size:14px; font-weight:600; color:#fff; cursor:pointer;
     background:#A3324A; border:0; padding:9px 0; border-radius:8px; width:100%;
+    margin-top:4px;
   `;
   mainBtn.addEventListener("click", onGoMain);
 
-  panel.append(bgmSlider, sfxSlider, mainBtn);
+  card.append(title, closeBtn, bgmSlider, sfxSlider, mainBtn);
+  panel.appendChild(card);
 
   return {
     button,
     panel,
-    show() {
-      panel.style.display = "block";
+    show({ showMainButton }) {
+      mainBtn.style.display = showMainButton ? "block" : "none";
+      panel.style.display = "flex";
     },
     hide() {
       panel.style.display = "none";
+    },
+    // 스페이스 = 확인·긍정(요구사항, 다른 모달들과 같은 규칙) — 설정에서 유일한
+    // 긍정 동작은 "메인 화면 가기"뿐이라 그걸 누른다. 시작 화면에서 연 모달은 그 버튼이
+    // 안 보이므로(mainBtn.style.display) 아무 일도 하지 않는다.
+    confirmMainAction() {
+      if (mainBtn.style.display !== "none") onGoMain();
     },
   };
 }
@@ -610,7 +674,7 @@ function makeRestartConfirm(onConfirm, onCancel) {
 
 // 정식 표지는 무문자 키아트 위에 판교 테크 오피스풍의 간결한 패널을 얹는다.
 // 제목·상황·조작·시작 행동 외 장식성 정보는 두지 않아 첫 화면을 빠르게 훑게 한다.
-function makeStartScreen(onStart) {
+function makeStartScreen(onStart, onSettings) {
   const el = document.createElement("div");
   el.className = "bm-start";
 
@@ -673,6 +737,15 @@ function makeStartScreen(onStart) {
     .bm-start-button:hover { background:#79E2CE; transform:translateY(-1px); box-shadow:0 13px 28px rgba(30,172,147,.26); }
     .bm-start-button:active { transform:translateY(1px); }
     .bm-start-button:focus-visible { outline:2px solid #D9FFF7; outline-offset:3px; }
+    .bm-action-row { display:flex; align-items:stretch; justify-content:space-between; gap:12px; }
+    .bm-start-settings-button {
+      flex:0 0 auto; border:0; border-radius:11px; padding:14px;
+      color:#EEF5F7; background:#4A5158; cursor:pointer; box-shadow:0 10px 24px rgba(0,0,0,.20);
+      font-size:18px; line-height:1.2; transition:transform .16s ease,background .16s ease;
+    }
+    .bm-start-settings-button:hover { background:#5A6169; transform:translateY(-1px); }
+    .bm-start-settings-button:active { transform:translateY(1px); }
+    .bm-start-settings-button:focus-visible { outline:2px solid #D9FFF7; outline-offset:3px; }
     @keyframes bm-panel-in { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
     @media (max-width:980px) {
       .bm-start {
@@ -760,7 +833,21 @@ function makeStartScreen(onStart) {
   btn.textContent = "출근 시작";
   btn.addEventListener("click", onStart);
 
-  panel.append(title, story, controls, btn);
+  // 설정 버튼 — 출근 시작 버튼과 같은 줄, 반대쪽 끝(요구사항: 스타일 동일·회색·
+  // 좌우 여백=상하 여백인 정사각형). 게임 시작 전에도 설정(볼륨)을 열 수 있어야 하므로
+  // 여기서도 같은 중앙 모달(openSettings)을 그대로 연다.
+  const settingsBtn = document.createElement("button");
+  settingsBtn.type = "button";
+  settingsBtn.className = "bm-start-settings-button";
+  settingsBtn.textContent = "⚙";
+  settingsBtn.setAttribute("aria-label", "설정");
+  settingsBtn.addEventListener("click", onSettings);
+
+  const actionRow = document.createElement("div");
+  actionRow.className = "bm-action-row";
+  actionRow.append(btn, settingsBtn);
+
+  panel.append(title, story, controls, actionRow);
   el.append(style, panel);
   return {
     el,
