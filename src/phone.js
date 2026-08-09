@@ -136,20 +136,31 @@ export function mountPhone(root, opts) {
     let text = '';
 
     switch (event.kind) {
+      // lane 은 0 왼쪽 / 1 직진 / 2 오른쪽이다 (world.js 의 onNavHint 주석).
+      // 이름을 비교하지 않고 인덱스로 가르는 이유는, 이름이 콘텐츠에서 오는 값이라
+      // '오른쪽' 같은 문자열이 조금만 바뀌어도 조용히 직진으로 떨어지기 때문이다.
       case 'turn':
-        text = `${names[event.lane] === '오른쪽' ? '우회전' : names[event.lane] === '왼쪽' ? '좌회전' : '직진'}`;
+        text = event.lane === 0 ? '좌회전하세요'
+             : event.lane === 2 ? '우회전하세요'
+             : '그대로 직진하세요';
         break;
 
       case 'gate':
-        text = `${names[event.door]}`;
+        text = `${names[event.door]} 문으로 들어가세요`;
         break;
 
+      // construction 의 lane 은 막힌 쪽이고 traffic 의 lane 은 안전한 쪽이다.
+      // 방향이 서로 반대라 문장을 다듬을 때 제일 뒤집기 쉬운 자리다.
+      //
+      // 조사는 '길'·'문' 같은 고정 단어에만 붙인다. 이름에 바로 붙이면 받침 유무로
+      // 갈리는데 laneNames 에서 '가운데'만 받침이 없어서, 가운데가 뽑힌 판에서만
+      // '가운데은 / 가운데으로' 가 된다 — 세 번에 한 번만 틀려 눈에 잘 안 띈다.
       case 'construction':
-        text = `주의! ${names[event.lane]} 공사 중`;
+        text = `${names[event.lane]} 길은 공사 중이에요. 다른 쪽으로 가세요`;
         break;
 
       case 'traffic':
-        text = `${names[event.lane]} 안전 차선을 이용하세요.`;
+        text = `${names[event.lane]} 길이 빠릅니다`;
         break;
 
       default:
@@ -250,6 +261,7 @@ function injectStyle() {
   position:fixed; left:50%; bottom:14px; width:292px; height:396px; margin-left:-146px;
   z-index:100;                                   /* 대역: 캔버스 0~9 / HUD 10~99 / 폰 100~199 / 모달 200~299 */
   background:#FBFCFD; border-radius:15px; overflow:hidden;
+  display:flex; flex-direction:column;
   box-shadow:0 0 0 8px #20242A, 0 -6px 22px rgba(20,24,30,.18);
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans KR",sans-serif;
   will-change:transform,filter,opacity;
@@ -269,16 +281,23 @@ function injectStyle() {
   font:11px ui-monospace,SFMono-Regular,Menlo,monospace; color:#8A9099;
 }
 .bm-phone-rule{ height:1px; background:#E6E9ED; margin:9px 14px 0 }
-.bm-phone-stream{ padding:14px }
+/* 아래로 붙인다. 말풍선은 아래에 쌓이는데 넘칠 때 잘려 나가던 쪽도 아래였다 —
+   즉 방금 도착한 문자가 화면 밖으로 밀렸고, 퀴즈가 묻는 것이 바로 그 문자다.
+   글자를 키우면서 최악의 경우 넘침이 45px 에서 84px 로 늘어 더 확실히 드러났다.
+   flex-end 로 두면 넘치는 쪽이 이미 다 읽은 오래된 문자가 된다. */
+.bm-phone-stream{
+  padding:14px; flex:1; min-height:0; overflow:hidden;
+  display:flex; flex-direction:column; justify-content:flex-end;
+}
 .bm-msg{
   border-radius:9px; padding:7px 12px; margin-bottom:8px;
-  font-size:12.5px; line-height:19px; word-break:break-all;
+  font-size:15px; line-height:22px; word-break:break-all;
 }
 .bm-msg b{ font-weight:600 }
 .bm-person{ background:#F1F3F6; color:#4A5058 }
 .bm-notice{ background:#F4F1EC; color:#6B5F4C }
 .bm-map{
-  background:#E3F0EE; color:#1E4F4B; font-weight:600; font-size:13.5px;
+  background:#E3F0EE; color:#1E4F4B; font-weight:600; font-size:16px;
   border-left:3px solid #2F6F6B; padding-left:9px;
 }`;
 
