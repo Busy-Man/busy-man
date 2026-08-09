@@ -18,18 +18,43 @@ const startScreen = makeStartScreen(startGame);
 document.body.appendChild(startScreen.el);
 
 async function startGame() {
+  const loadingScreen = makeLoadingScreen();
+  document.body.appendChild(loadingScreen.el);
   startScreen.hide();
 
-  const content = await fetch("./content/day1.json").then((r) => r.json());
-  const phone = mountPhone(document.body, { content, state });
-  let quiz = mountQuiz(document.body, { content, state });
+  let phone;
+  // 경로는 createWorld 안에서 뽑힌다. 재시작 때도 이 함수를 다시 호출해야
+  // 이전 길·이벤트를 재활용하지 않고 새 경로를 만들 수 있다.
+  function makeWorld() {
+    return createWorld(stage, {
+      // 회전·게이트·공사장·신호등 안내가 새로 뜰 때마다 이벤트 그대로 폰에 넘긴다
+      // (휴대폰 이벤트 큐 3단계). event.kind별 문장 조립은 phone.pushMap이 한다
+      // — world.js의 onNavHint 주석 참조.
+      onNavHint: (event) => phone.pushMap(event),
+    });
+  }
+  let world = makeWorld();
+  let content;
+  try {
+    [content] = await Promise.all([
+      fetch("./content/day1.json").then((r) => {
+        if (!r.ok) throw new Error(`day1.json 요청 실패 (${r.status})`);
+        return r.json();
+      }),
+      world.ready,
+    ]);
+  } catch (err) {
+    console.error("게임 초기 로드 실패", err);
+    loadingScreen.showError();
+    return;
+  }
 
-  const world = createWorld(stage, {
-    // 회전·게이트·공사장·신호등 안내가 새로 뜰 때마다 이벤트 그대로 폰에 넘긴다
-    // (휴대폰 이벤트 큐 3단계). event.kind별 문장 조립은 phone.pushMap이 한다
-    // — world.js의 onNavHint 주석 참조.
-    onNavHint: (event) => phone.pushMap(event),
-  });
+  phone = mountPhone(document.body, { content, state });
+  let quiz = mountQuiz(document.body, { content, state });
+  // 첫 렌더에서 지오메트리 업로드와 셰이더 준비가 일어나므로 로딩 화면 뒤에서
+  // 한 번 먼저 그린다. 에셋은 준비됐는데 화면을 연 직후 한 박자 멈추는 현상을 줄인다.
+  world.render();
+  loadingScreen.hide();
 
   // 회전(방향키 좌우)과 이동(A/D)을 분리해서 라우팅한다 — world.js는 키 이름을
   // 몰라도 되게 { turnLeft, turnRight, moveLeft, moveRight }로만 받는다.
@@ -62,7 +87,9 @@ async function startGame() {
     // 퀴즈가 뜬 동안(isPaused())에도 무시한다 — quiz.js가 자기 rAF로 카운트다운을
     // 돌리는데(B 소유), 그 위에 모달을 얹어도 이쪽에선 그 타이머를 멈출 수 없다.
     if (k === "r") {
-      if (!confirmOpen && !isPaused() && !world.arrived && !timedOut) {
+      if (world.arrived || timedOut) {
+        restart();
+      } else if (!confirmOpen && !isPaused() && !restarting) {
         confirmOpen = true;
         restartConfirm.show();
       }
@@ -94,6 +121,7 @@ async function startGame() {
   let clearTime = null;
   let timedOut = false; // 성공 제한 시간을 넘겨 실패한 상태
   let confirmOpen = false; // R로 띄운 "다시 시작" 확인 모달이 떠 있는 동안 true
+  let restarting = false; // 새 월드 에셋이 준비되는 동안 업데이트를 멈춘다
   function isPaused() {
     return state.quizOpen;
   }
@@ -105,14 +133,30 @@ async function startGame() {
     quiz.destroy();
   }
 
-  function restart() {
-    world.reset();
-    phone.reset();
+  async function restart() {
+    if (restarting) return;
+    restarting = true;
+    const loadingScreen = makeLoadingScreen();
+    document.body.appendChild(loadingScreen.el);
+    result.hide();
+    world.destroy();
+    world = makeWorld();
+
     // R 확인 모달로 게임 도중 재시작하면 endGame()이 아직 quiz.destroy()를 부르지
     // 않은 상태다 — 살아있는 rAF 루프를 그대로 두면 새로 만든 인스턴스와 겹쳐 돌며
     // 퀴즈가 중복으로 뜬다. destroy()는 멱등이라 도착·시간초과 경로(이미 destroy된
     // 상태)에서 다시 불러도 안전하다.
     quiz.destroy();
+    try {
+      await world.ready;
+      world.render();
+    } catch (err) {
+      console.error("재시작 월드 로드 실패", err);
+      loadingScreen.showError();
+      return;
+    }
+
+    phone.reset();
     quiz = mountQuiz(document.body, { content, state });
     // 부스터 게이지는 world.reset()도 quiz.destroy/mount도 건드리지 않는다 — 남겨두면
     // 이전 판 게이지를 그대로 들고 다음 판을 시작한다. AGENTS.md §2는 gauge 기록자를
@@ -122,7 +166,9 @@ async function startGame() {
     elapsed = 0;
     clearTime = null;
     timedOut = false;
-    result.hide();
+    Object.keys(input).forEach((key) => (input[key] = false));
+    restarting = false;
+    loadingScreen.hide();
   }
 
   // ── HUD / 결과 UI (index.html은 그대로 두고 여기서 인라인으로 만든다) ──
@@ -159,7 +205,7 @@ async function startGame() {
 
     // 퀴즈로 멈췄거나, R 확인 모달이 떠 있거나, 게임이 끝났으면(도착·시간초과)
     // 시간·이동을 멈춘다. 화면은 계속 그린다.
-    if (!isPaused() && !confirmOpen && !world.arrived && !timedOut) {
+    if (!isPaused() && !confirmOpen && !restarting && !world.arrived && !timedOut) {
       elapsed += dt;
       world.update(dt, input);
       // 성공 제한 시간을 넘기면 실패로 확정한다. 도착 판정보다 뒤에서 보므로, 같은
@@ -530,6 +576,66 @@ function makeStartScreen(onStart) {
     el,
     hide() {
       el.remove();
+    },
+  };
+}
+
+// GLB가 장면에 하나씩 붙는 동안 캔버스를 완전히 가린다. 고정 지연이 아니라
+// world.ready와 콘텐츠 요청이 실제로 끝날 때 제거하므로 빠른 환경은 바로 시작하고,
+// 느린 환경에서는 덜 만들어진 맵이 먼저 보이지 않는다.
+function makeLoadingScreen() {
+  const el = document.createElement("div");
+  el.setAttribute("role", "status");
+  el.setAttribute("aria-live", "polite");
+  el.style.cssText = `
+    position:fixed; inset:0; z-index:40; display:grid; place-items:center;
+    color:#EEF5F7; background:#0B1B24;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Malgun Gothic","Noto Sans KR",sans-serif;
+  `;
+
+  const card = document.createElement("div");
+  card.style.cssText = "width:min(360px,calc(100vw - 48px)); text-align:center;";
+  const title = document.createElement("div");
+  title.textContent = "출근길을 준비하는 중";
+  title.style.cssText = "font-size:20px; font-weight:850; letter-spacing:-.02em;";
+  const detail = document.createElement("div");
+  detail.textContent = "도시와 교통 시설을 불러오고 있습니다.";
+  detail.style.cssText = "margin-top:9px; color:#AEC4CB; font-size:14px;";
+  const track = document.createElement("div");
+  track.style.cssText = `
+    height:6px; margin-top:24px; overflow:hidden; border-radius:999px;
+    background:rgba(174,196,203,.18);
+  `;
+  const bar = document.createElement("div");
+  bar.style.cssText = `
+    width:42%; height:100%; border-radius:inherit; background:#65D8C2;
+    animation:bm-loading-slide 1.15s ease-in-out infinite;
+  `;
+  const style = document.createElement("style");
+  style.textContent = `
+    @keyframes bm-loading-slide {
+      0% { transform:translateX(-110%); }
+      100% { transform:translateX(350%); }
+    }
+    @media (prefers-reduced-motion:reduce) {
+      .bm-loading-bar { animation:none !important; width:100% !important; opacity:.75; }
+    }
+  `;
+  bar.className = "bm-loading-bar";
+  track.appendChild(bar);
+  card.append(title, detail, track);
+  el.append(style, card);
+
+  return {
+    el,
+    hide() {
+      el.remove();
+    },
+    showError() {
+      el.setAttribute("role", "alert");
+      title.textContent = "게임을 불러오지 못했습니다";
+      detail.textContent = "페이지를 새로고침한 뒤 다시 시도해 주세요.";
+      track.remove();
     },
   };
 }
