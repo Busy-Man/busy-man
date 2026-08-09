@@ -2346,11 +2346,11 @@ const OFFICE_URLS = [
   "./assets/map/office2.glb",
   "./assets/map/office3.glb",
 ];
-const LIGHT_URL = "./assets/map/light.glb";
-const LIGHT_TARGET_HEIGHT = 2.25; // decorateGrass의 가로등 목표 높이(sc 계산에 쓰는 값과 동일)
+const LIGHT_URL = "./assets/map/light2.glb";
+const LIGHT_TARGET_HEIGHT = 3; // decorateGrass의 가로등 목표 높이(sc 계산에 쓰는 값과 동일)
 const TRAFFICLIGHT_MODEL_URL = "./assets/map/trafficLight.glb";
-// 요구사항: 가로등(light.glb) 목표 높이의 1.3배.
-const TRAFFICLIGHT_TARGET_HEIGHT = LIGHT_TARGET_HEIGHT * 1.3;
+// 교차로 신호등은 light2 교체와 별개로 기존 목표 높이를 유지한다.
+const TRAFFICLIGHT_TARGET_HEIGHT = 2.25 * 1.3;
 const FLOWERBED_URLS = [
   "./assets/map/flowerBed1.glb",
   "./assets/map/flowerBed2.glb",
@@ -2379,7 +2379,6 @@ const OFFICE_PART_COLOR = {
   장식용화분: COLOR.potBody,
   장식용화분식물: COLOR.potPlant,
 };
-const LIGHT_PART_COLOR = { 가로등: COLOR.lampPole, 전구: COLOR.lampBulb };
 const FLOWERBED_PART_COLOR = { 관상풀: COLOR.flowerBed };
 // tree 변종들이 쓰는 이름을 모두 합쳐 둔다(줄기/잎 계열 + tree2의 바닥).
 const TREE_PART_COLOR = {
@@ -2488,6 +2487,36 @@ function decorateGrass(scene, xs, zs, pad) {
   const minZ = Math.min(...zs) - pad,
     maxZ = Math.max(...zs) + pad;
   const logicalRoads = mergeStraightRoads(ROADS);
+  // B 구역은 전용 건물·게이트가 통로를 완전히 차지한다. 장식 조명까지 남기면
+  // 기둥과 겹치므로, 실제 B 통로의 중심선 후보만 골라 배치에서 제외한다.
+  const buildingLightSegments = [];
+  for (const [id, [a, b]] of Object.entries(BUILDING_NEIGHBORS)) {
+    const placement = buildingPlacement(id, pt(id), pt(a), pt(b));
+    buildingLightSegments.push(...toSegments(placement.chain));
+  }
+  const b7Center = pt("B7");
+  const b7Half = durationToDistance(BUILDING_DWELL_SEC) / 2;
+  for (const neighbor of ["T4", "J3", "C3"]) {
+    const dx = pt(neighbor)[0] - b7Center[0];
+    const dz = pt(neighbor)[1] - b7Center[1];
+    const length = Math.hypot(dx, dz);
+    buildingLightSegments.push({
+      x0: b7Center[0],
+      z0: b7Center[1],
+      x1: b7Center[0] + (dx / length) * b7Half,
+      z1: b7Center[1] + (dz / length) * b7Half,
+    });
+  }
+
+  function isBuildingRoad(x, z) {
+    return buildingLightSegments.some((seg) => {
+      const dx = seg.x1 - seg.x0;
+      const dz = seg.z1 - seg.z0;
+      const len2 = dx * dx + dz * dz;
+      const t = clamp(((x - seg.x0) * dx + (z - seg.z0) * dz) / len2, 0, 1);
+      return Math.hypot(x - (seg.x0 + dx * t), z - (seg.z0 + dz * t)) < 0.1;
+    });
+  }
 
   function distToRoads(x, z) {
     let best = Infinity;
@@ -2540,7 +2569,8 @@ function decorateGrass(scene, xs, zs, pad) {
 
   Promise.all([
     Promise.all(OFFICE_URLS.map((u) => loadModelUnit(u, OFFICE_PART_COLOR))),
-    loadModelUnit(LIGHT_URL, LIGHT_PART_COLOR),
+    // light2.glb는 에셋에 색·Material이 완성돼 있어 이름별 색상 덮어쓰기를 하면 안 된다.
+    loadTexturedModelUnit(LIGHT_URL),
     Promise.all(
       FLOWERBED_URLS.map((u) => loadModelUnit(u, FLOWERBED_PART_COLOR)),
     ),
@@ -2583,6 +2613,7 @@ function decorateGrass(scene, xs, zs, pad) {
         const radius = 0.7;
         alongRoads(15, (segs, s, side, dirx, dirz) => {
           const a = pointAtArcLength(segs, s, side * (ROAD_HALF + 0.8));
+          if (isBuildingRoad(a.cx, a.cz)) return;
           if (!fits(a.x, a.z, radius, ROAD_HALF - 0.3)) return;
           const clone = light.unit.clone(true);
           clone.position.set(a.x, 0, a.z);
