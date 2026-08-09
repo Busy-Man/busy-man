@@ -208,7 +208,7 @@ const LANE_HALF = 1.05; // 차선 반폭
 // ── 공사장(C) 바리게이트 ──
 const BARR_LEAD_SEC = 1; // 도착 약 1초 전 바닥에서 올라온다
 const BARR_RISE_SEC = 0.6; // 올라오는 애니메이션 시간
-const BARR_H = 2.3; // 다 올라온 높이
+const BARR_H = 1.5; // 다 올라온 높이
 const BARR_STOP = 0.9; // 막힐 때 바리게이트 이만큼 앞에서 멈춘다
 
 // ── 신호등(T) ──
@@ -1671,14 +1671,8 @@ function buildBuildings(scene, routeNames, waypoints, pedRoads, spawnBlocks) {
 // 게이트(기둥·보)는 더 이상 따로 붙이지 않는다 — buildingMain.glb 안에
 // Pillar·Gate_beam이 이미 포함돼 바닥부터 지붕까지 한 덩어리라, 에셋을
 // 바닥(y=0)에 그대로 놓기만 하면 게이트까지 같이 선다.
-const BUILDING_MAIN_URL = "./assets/map/buildingMain.glb";
+const BUILDING_MAIN_URL = "./assets/map/BB2.glb";
 const B7_MODEL_URL = "./assets/map/B7.glb";
-
-// buildingMain의 Z(길이)축을 상자 길이(BUILDING_DWELL_SEC × SPEED)에 정확히
-// 맞춰야 진입·진출 게이트 사이에 빈틈·겹침이 안 생긴다 — 그래서 균일 스케일의
-// 기준을 폭·높이가 아니라 길이(depth)로 잡는다. 폭·높이는 원본 GLB 비율을
-// 그대로 따라간다.
-const REGULAR_BUILDING_LEN = durationToDistance(BUILDING_DWELL_SEC);
 
 // B7을 제외한 모든 건물의 본체(게이트 포함)를 GLB로 그린다. spawnBlocks 등록
 // (판정에 필요)은 buildBuildings에서 이미 동기로 끝났으므로, 여기는 순수
@@ -1687,30 +1681,90 @@ const REGULAR_BUILDING_LEN = durationToDistance(BUILDING_DWELL_SEC);
 function buildRegularBuildingVisuals(scene, placements) {
   loadTexturedModelUnit(BUILDING_MAIN_URL)
     .then((buildingUnit) => {
-      const buildingSc = REGULAR_BUILDING_LEN / buildingUnit.depth;
-      // 폭은 depth 기준 스케일을 그대로 따르면 GLB 원본 비율에 따라 도로 폭을
-      // 넘어설 수 있다(실제로 튀어나오는 버그가 확인됨) — 폭만 따로 상한을 둬
-      // 늘어난 실제 폭이 REGULAR_BUILDING_LEN을 넘지 않게 한다. 게이트 간격에
-      // 쓰이는 depth·height 스케일은 그대로 유지한다.
-      const widthSc = Math.min(buildingSc, REGULAR_BUILDING_LEN / buildingUnit.width);
-
       for (const b of placements) {
         if (b.id === "B7") continue; // B7은 buildB7이 이미 절차적으로 그렸다
-
-        const dx = b.exit[0] - b.entry[0],
-          dz = b.exit[1] - b.entry[1];
-        const yaw = Math.atan2(dx, dz); // 로컬 +Z를 진입→진출 방향으로
-
         const building = buildingUnit.unit.clone(true);
-        building.position.set(b.chain[1][0], 0, b.chain[1][1]);
-        building.rotation.y = yaw;
-        building.scale.set(widthSc, buildingSc, buildingSc);
+        placeRegularBuildingAtGates(building, b);
         scene.add(building);
       }
     })
     .catch((err) => {
       console.error("건물 GLB 로드 실패 — 건물이 안 보인다", err);
     });
+}
+
+// BB.glb의 통로 방향은 로컬 X축이고, 네 Pillar 줄은 로컬 Z축에 놓여 있다.
+// bbox 축으로 맞추면 에셋의 장축·단축을 뒤집어 과도하게 커지고, 가로/세로 구역 중
+// 하나가 반드시 틀어진다. 게이트 판정과 동일한 좌표에 Pillar 배열 자체를 맞춘다.
+function placeRegularBuildingAtGates(building, placement) {
+  const pillars = [];
+  building.updateMatrixWorld(true);
+  building.traverse((child) => {
+    if (!child.isMesh || child.name.replace(/_\d+$/, "") !== "Pillar") return;
+    const center = new THREE.Box3()
+      .setFromObject(child)
+      .getCenter(new THREE.Vector3());
+    pillars.push({ x: center.x, z: center.z });
+  });
+  if (!pillars.length) {
+    building.position.set(placement.chain[1][0], 0, placement.chain[1][1]);
+    return;
+  }
+
+  const dx = placement.exit[0] - placement.entry[0];
+  const dz = placement.exit[1] - placement.entry[1];
+  const length = Math.hypot(dx, dz);
+  if (length < 1e-6) return;
+  const dir = { x: dx / length, z: dz / length };
+  const gatePoints = computeChainGatePoints(
+    placement.chain,
+    REGULAR_GATE_COUNT,
+  );
+  const targetLength =
+    Math.max(
+      ...gatePoints.map(
+        ([x, z]) =>
+          (x - placement.chain[1][0]) * dir.x +
+          (z - placement.chain[1][1]) * dir.z,
+      ),
+    ) -
+    Math.min(
+      ...gatePoints.map(
+        ([x, z]) =>
+          (x - placement.chain[1][0]) * dir.x +
+          (z - placement.chain[1][1]) * dir.z,
+      ),
+    );
+  const sourceMinX = Math.min(...pillars.map((pillar) => pillar.x));
+  const sourceMaxX = Math.max(...pillars.map((pillar) => pillar.x));
+  const sourceMinZ = Math.min(...pillars.map((pillar) => pillar.z));
+  const sourceMaxZ = Math.max(...pillars.map((pillar) => pillar.z));
+  const scaleX = targetLength / (sourceMaxX - sourceMinX);
+  const scaleZ =
+    (GATE_LANE_X[GATE_LANE_X.length - 1] - GATE_LANE_X[0]) /
+    (sourceMaxZ - sourceMinZ);
+  const scaleY = Math.min(scaleX, scaleZ);
+  // 같은 기둥이 분할 메시로 중복될 수 있으므로 평균 대신 양 끝의 가운데를 쓴다.
+  const sourceCenter = {
+    x: (sourceMinX + sourceMaxX) / 2,
+    z: (sourceMinZ + sourceMaxZ) / 2,
+  };
+
+  // Y축 회전에서 로컬 +X가 진행 방향, 로컬 +Z가 게이트의 가로 방향을 향하게 한다.
+  const yaw = Math.atan2(-dir.z, dir.x);
+  const offsetX =
+    Math.cos(yaw) * sourceCenter.x * scaleX +
+    Math.sin(yaw) * sourceCenter.z * scaleZ;
+  const offsetZ =
+    -Math.sin(yaw) * sourceCenter.x * scaleX +
+    Math.cos(yaw) * sourceCenter.z * scaleZ;
+  building.scale.set(scaleX, scaleY, scaleZ);
+  building.rotation.y = yaw;
+  building.position.set(
+    placement.chain[1][0] - offsetX,
+    0,
+    placement.chain[1][1] - offsetZ,
+  );
 }
 
 // B7은 전용 T자 에셋으로만 렌더링한다. 게이트 이벤트 좌표는 buildB7과
@@ -1760,9 +1814,9 @@ function alignB7Pillars(building) {
   building.updateMatrixWorld(true);
   building.traverse((child) => {
     if (!child.isMesh || child.name.replace(/_\d+$/, "") !== "Pillar") return;
-    const pillarCenter = new THREE.Box3().setFromObject(child).getCenter(
-      new THREE.Vector3(),
-    );
+    const pillarCenter = new THREE.Box3()
+      .setFromObject(child)
+      .getCenter(new THREE.Vector3());
     sourcePillars.push({ x: pillarCenter.x, z: pillarCenter.z });
   });
   if (!sourcePillars.length) return { x: center[0], z: center[1] };
@@ -1779,13 +1833,18 @@ function alignB7Pillars(building) {
         if (
           targetPillars.some(
             (gatePillar) =>
-              Math.hypot(pillar.x + x - gatePillar.x, pillar.z + z - gatePillar.z) <=
-              tolerance,
+              Math.hypot(
+                pillar.x + x - gatePillar.x,
+                pillar.z + z - gatePillar.z,
+              ) <= tolerance,
           )
         )
           matches++;
       const distance = Math.hypot(x - center[0], z - center[1]);
-      if (matches > best.matches || (matches === best.matches && distance < best.distance))
+      if (
+        matches > best.matches ||
+        (matches === best.matches && distance < best.distance)
+      )
         best = { x, z, matches, distance };
     }
   }
@@ -1999,7 +2058,7 @@ function labelTexture(text) {
 // 이 함수는 그때그때 골라진 경로의 마지막 웨이포인트 좌표만 보고 세우므로
 // 도착지 두 곳 모두 별도 분기 없이 이걸로 커버된다.
 const GOAL_EXT_SEC = 0.8; // 결승선 뒤로 연장할 길이 — 초 단위(SPEED로 거리 환산)
-const MYCOMPANY_MODEL_URL = "./assets/map/myCompany2.glb";
+const MYCOMPANY_MODEL_URL = "./assets/map/myCompany5.glb";
 const MYCOMPANY_TARGET_HEIGHT = 20; // 배경 건물(5~8, decorateGrass)보다 한 단 커서 목적지로 눈에 띈다
 // myCompany.glb 노드 이름 → 팔레트 색(docs/map/맵분위기.png). office/tree 배치에
 // 쓰는 이름·색을 그대로 재사용해 도시 전체 톤을 맞춘다.
@@ -2287,11 +2346,11 @@ const OFFICE_URLS = [
   "./assets/map/office2.glb",
   "./assets/map/office3.glb",
 ];
-const LIGHT_URL = "./assets/map/light.glb";
-const LIGHT_TARGET_HEIGHT = 2.25; // decorateGrass의 가로등 목표 높이(sc 계산에 쓰는 값과 동일)
+const LIGHT_URL = "./assets/map/light2.glb";
+const LIGHT_TARGET_HEIGHT = 3; // decorateGrass의 가로등 목표 높이(sc 계산에 쓰는 값과 동일)
 const TRAFFICLIGHT_MODEL_URL = "./assets/map/trafficLight.glb";
-// 요구사항: 가로등(light.glb) 목표 높이의 1.3배.
-const TRAFFICLIGHT_TARGET_HEIGHT = LIGHT_TARGET_HEIGHT * 1.3;
+// 교차로 신호등은 light2 교체와 별개로 기존 목표 높이를 유지한다.
+const TRAFFICLIGHT_TARGET_HEIGHT = 2.25 * 1.3;
 const FLOWERBED_URLS = [
   "./assets/map/flowerBed1.glb",
   "./assets/map/flowerBed2.glb",
@@ -2320,7 +2379,6 @@ const OFFICE_PART_COLOR = {
   장식용화분: COLOR.potBody,
   장식용화분식물: COLOR.potPlant,
 };
-const LIGHT_PART_COLOR = { 가로등: COLOR.lampPole, 전구: COLOR.lampBulb };
 const FLOWERBED_PART_COLOR = { 관상풀: COLOR.flowerBed };
 // tree 변종들이 쓰는 이름을 모두 합쳐 둔다(줄기/잎 계열 + tree2의 바닥).
 const TREE_PART_COLOR = {
@@ -2429,6 +2487,36 @@ function decorateGrass(scene, xs, zs, pad) {
   const minZ = Math.min(...zs) - pad,
     maxZ = Math.max(...zs) + pad;
   const logicalRoads = mergeStraightRoads(ROADS);
+  // B 구역은 전용 건물·게이트가 통로를 완전히 차지한다. 장식 조명까지 남기면
+  // 기둥과 겹치므로, 실제 B 통로의 중심선 후보만 골라 배치에서 제외한다.
+  const buildingLightSegments = [];
+  for (const [id, [a, b]] of Object.entries(BUILDING_NEIGHBORS)) {
+    const placement = buildingPlacement(id, pt(id), pt(a), pt(b));
+    buildingLightSegments.push(...toSegments(placement.chain));
+  }
+  const b7Center = pt("B7");
+  const b7Half = durationToDistance(BUILDING_DWELL_SEC) / 2;
+  for (const neighbor of ["T4", "J3", "C3"]) {
+    const dx = pt(neighbor)[0] - b7Center[0];
+    const dz = pt(neighbor)[1] - b7Center[1];
+    const length = Math.hypot(dx, dz);
+    buildingLightSegments.push({
+      x0: b7Center[0],
+      z0: b7Center[1],
+      x1: b7Center[0] + (dx / length) * b7Half,
+      z1: b7Center[1] + (dz / length) * b7Half,
+    });
+  }
+
+  function isBuildingRoad(x, z) {
+    return buildingLightSegments.some((seg) => {
+      const dx = seg.x1 - seg.x0;
+      const dz = seg.z1 - seg.z0;
+      const len2 = dx * dx + dz * dz;
+      const t = clamp(((x - seg.x0) * dx + (z - seg.z0) * dz) / len2, 0, 1);
+      return Math.hypot(x - (seg.x0 + dx * t), z - (seg.z0 + dz * t)) < 0.1;
+    });
+  }
 
   function distToRoads(x, z) {
     let best = Infinity;
@@ -2481,7 +2569,8 @@ function decorateGrass(scene, xs, zs, pad) {
 
   Promise.all([
     Promise.all(OFFICE_URLS.map((u) => loadModelUnit(u, OFFICE_PART_COLOR))),
-    loadModelUnit(LIGHT_URL, LIGHT_PART_COLOR),
+    // light2.glb는 에셋에 색·Material이 완성돼 있어 이름별 색상 덮어쓰기를 하면 안 된다.
+    loadTexturedModelUnit(LIGHT_URL),
     Promise.all(
       FLOWERBED_URLS.map((u) => loadModelUnit(u, FLOWERBED_PART_COLOR)),
     ),
@@ -2496,7 +2585,7 @@ function decorateGrass(scene, xs, zs, pad) {
         if (buildingCount >= BUILDING_CAP) return;
         const unit = offices[Math.floor(Math.random() * offices.length)];
         if (unit.height < 1e-6) return;
-        const sc = (5 + Math.random() * 3) / unit.height;
+        const sc = (7 + Math.random() * 5) / unit.height;
         const halfDepth = (unit.depth * sc) / 2;
         const radius = (Math.max(unit.width, unit.depth) * sc) / 2;
         const a = pointAtArcLength(
@@ -2524,6 +2613,7 @@ function decorateGrass(scene, xs, zs, pad) {
         const radius = 0.7;
         alongRoads(15, (segs, s, side, dirx, dirz) => {
           const a = pointAtArcLength(segs, s, side * (ROAD_HALF + 0.8));
+          if (isBuildingRoad(a.cx, a.cz)) return;
           if (!fits(a.x, a.z, radius, ROAD_HALF - 0.3)) return;
           const clone = light.unit.clone(true);
           clone.position.set(a.x, 0, a.z);
@@ -2583,7 +2673,7 @@ function decorateGrass(scene, xs, zs, pad) {
 // 한 번만 로드해 재사용한다. 원본 재질 3개(검정/주황/하양, material 0/1/2)에
 // 색이 없어 그대로 쓰면 흰색이 된다 — 큐브 이름(검정/주황/하양) 그대로 색만
 // 입힌다(요구사항). 주황은 COLOR.barricadeOrange로 최대한 채도 높게 잡았다.
-const BARRICADE_MODEL_URL = "./assets/map/barricade.glb";
+const BARRICADE_MODEL_URL = "./assets/map/barricade3.glb";
 const BARRICADE_PART_COLOR = {
   검정: COLOR.barricadeBlack,
   주황: COLOR.barricadeOrange,
