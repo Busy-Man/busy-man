@@ -42,6 +42,23 @@
 import * as THREE from "../vendor/three.module.js";
 import { GLTFLoader } from "../vendor/GLTFLoader.js";
 import { state } from "./state.js";
+import { buildToast, hideToast, showToast } from "./world-ui.js";
+import {
+  addInstancedCopies,
+  loadModelUnit,
+  loadTexturedModelUnit,
+  makeInstanceMatrix,
+} from "./world-assets.js";
+import {
+  BUILDING_NEIGHBORS,
+  MAP_NODES,
+  NODE_DEGREE,
+  ROADS,
+  ROUTES,
+  buildRouteWaypoints,
+  nodeZone,
+  pt,
+} from "./world-map-data.js";
 
 // ── 튜닝 상수 ────────────────────────────────────
 const EYE = 1.62;
@@ -64,8 +81,6 @@ const TURN_ACCEL = 6,
 // docs/aaa.jpg 원본 좌표로는 대표 경로가 33초 안팎(SPEED=6)이라 짧았다 → 2.1을
 // 곱해 자주 나오는 경로들이 약 70초에 들어오게 했다. 비율을 유지하는 균등 확대라
 // 특정 구간만 급격히 짧거나 길어지지 않는다. 속도(SPEED)는 건드리지 않는다.
-const MAP_SCALE = 2.1;
-
 // 구간 목표 시간(초) → 월드 거리. 길이는 언제나 SPEED × 시간이다 — 이후 T(신호등)·
 // C(공사장) 체류를 붙일 때도 각자의 초만 정하면 이 함수로 길이가 정해지도록 남긴다.
 function durationToDistance(sec) {
@@ -224,235 +239,6 @@ const TL_CROWD_PER_SLOT = 3; // 줄×차선 한 자리에 세울 인원 — 요�
 const TL_CROWD_JITTER_S = 0.5; // 한 자리 안에서 앞뒤로 흩어지는 폭(겹침 허용)
 const TL_CROWD_JITTER_LAT = 0.5; // 한 자리 안에서 좌우로 흩어지는 폭
 
-// ── docs/aaa.jpg의 노드 좌표(원본) — 그래프 구조는 그대로 둔다(나중에 건물/신호등/
-// 공사장을 되살릴 때 다시 쓴다). 이번 버전은 이 중 일부만 잇는다. 실제 좌표(N)는
-// 이 원본에 MAP_SCALE만 곱한 것 — 모양·연결은 같고 거리만 늘어난다. ────────
-const N_RAW = {
-  START: [0, 33],
-  N1: [13, 33],
-  N2: [13, 9],
-  T1: [13, 20],
-  B1: [13, 50],
-  N7: [13, 69],
-  B2: [30, 9],
-  C1: [26, 33],
-  B3: [39, 33],
-  N3: [49, 33],
-  J1: [49, 9],
-  T3: [49, 19],
-  B4: [49, 50],
-  N5: [49, 69],
-  T2: [27, 69],
-  J2: [61, 9],
-  C2: [61, 20],
-  N4: [61, 33],
-  B5: [61, 47],
-  N6: [61, 69],
-  B6: [72, 9],
-  T4: [68, 33],
-  J3: [87, 9],
-  B7: [87, 33],
-  C3: [87, 50],
-  N8: [87, 69],
-  T5: [106, 9],
-  END2: [122, 9],
-  B8: [103, 69],
-  END3: [122, 69],
-};
-
-// 원본 좌표에 MAP_SCALE만 곱한 실제 좌표 — 코드는 전부 이 N을 쓴다.
-const N = Object.fromEntries(
-  Object.entries(N_RAW).map(([k, [x, z]]) => [
-    k,
-    [x * MAP_SCALE, z * MAP_SCALE],
-  ]),
-);
-
-// 전체 도로망 — 실제로 걸을 수 있는 건 이 중 선택된 경로(ROUTES) 하나뿐이지만,
-// 나머지 길도 지도 맥락으로 화면에는 그려 준다("선택 안 된 길도 UI에 나와야 한다").
-const ROADS = [
-  ["START", "N1"],
-  ["N1", "T1", "N2"],
-  ["N2", "B2"],
-  ["B2", "J1"],
-  ["N1", "C1", "B3"],
-  ["B3", "N3"],
-  ["N1", "B1"],
-  ["B1", "N7"],
-  ["N7", "T2", "N5"],
-  ["J1", "T3", "N3"],
-  ["J1", "J2"],
-  ["N3", "B4"],
-  ["B4", "N5"],
-  ["N3", "N4"],
-  ["J2", "C2", "N4"],
-  ["J2", "B6"],
-  ["B6", "J3"],
-  ["N4", "T4", "B7"],
-  ["N5", "N6", "B5"],
-  ["B5", "N4"],
-  ["B7", "J3"],
-  ["B7", "C3", "N8"],
-  ["N8", "B8"],
-  ["B8", "END3"],
-  ["J3", "T5", "END2"],
-];
-
-// 노드별 차수 — 이 노드에서 갈라지는 서로 다른 도로(ROADS 항목) 수. 3 이상이면
-// 실제 갈림길이다(유저가 화면에서 다른 길도 볼 수 있는 지점). T/C 표지는 도로
-// 중간의 마커일 뿐 ROADS 항목의 끝점이 아니라서 여기 안 잡힌다 — 마커에는
-// 실제로 고를 다른 길이 없으니 그게 맞다.
-const NODE_DEGREE = {};
-for (const road of ROADS) {
-  const a = road[0],
-    b = road[road.length - 1];
-  NODE_DEGREE[a] = (NODE_DEGREE[a] || 0) + 1;
-  NODE_DEGREE[b] = (NODE_DEGREE[b] || 0) + 1;
-}
-
-// docs/map/맵 시간 배분.md §4-1의 유효 경로 9개(60~81초 밴드)를, 위 노드 이름을
-// 잇는 "홉" 목록으로 그대로 옮겼다. 각 홉은 이전 홉의 끝점에서 이어진다(반대로
-// 쓰여 있으면 뒤집는다). 예전 7개(90~100초 밴드) 중 "중간 직진→END3"(55.5초, 우회
-// 0회 급행)는 새 밴드 밖이라 빠졌고, 대신 B4 우회 2종(END2/END3)과 하단(B1)→END3가
-// 새로 들어왔다 — 나머지 6개는 두 밴드 모두에 걸쳐 그대로 재사용된다.
-const ROUTES = [
-  [
-    ["START", "N1"],
-    ["N1", "C1", "B3"],
-    ["B3", "N3"],
-    ["N3", "B4"],
-    ["B4", "N5"],
-    ["N5", "N6", "B5"],
-    ["B5", "N4"],
-    ["N4", "T4", "B7"],
-    ["B7", "J3"],
-    ["J3", "T5", "END2"],
-  ],
-  [
-    ["START", "N1"],
-    ["N1", "C1", "B3"],
-    ["B3", "N3"],
-    ["N3", "B4"],
-    ["B4", "N5"],
-    ["N5", "N6", "B5"],
-    ["B5", "N4"],
-    ["N4", "T4", "B7"],
-    ["B7", "C3", "N8"],
-    ["N8", "B8"],
-    ["B8", "END3"],
-  ],
-  [
-    ["START", "N1"],
-    ["N1", "B1"],
-    ["B1", "N7"],
-    ["N7", "T2", "N5"],
-    ["N5", "N6", "B5"],
-    ["B5", "N4"],
-    ["N4", "T4", "B7"],
-    ["B7", "J3"],
-    ["J3", "T5", "END2"],
-  ],
-  [
-    ["START", "N1"],
-    ["N1", "B1"],
-    ["B1", "N7"],
-    ["N7", "T2", "N5"],
-    ["N5", "N6", "B5"],
-    ["B5", "N4"],
-    ["N4", "T4", "B7"],
-    ["B7", "C3", "N8"],
-    ["N8", "B8"],
-    ["B8", "END3"],
-  ],
-  [
-    ["START", "N1"],
-    ["N1", "T1", "N2"],
-    ["N2", "B2"],
-    ["B2", "J1"],
-    ["J1", "T3", "N3"],
-    ["N3", "N4"],
-    ["N4", "T4", "B7"],
-    ["B7", "J3"],
-    ["J3", "T5", "END2"],
-  ],
-  [
-    ["START", "N1"],
-    ["N1", "T1", "N2"],
-    ["N2", "B2"],
-    ["B2", "J1"],
-    ["J1", "T3", "N3"],
-    ["N3", "N4"],
-    ["N4", "T4", "B7"],
-    ["B7", "C3", "N8"],
-    ["N8", "B8"],
-    ["B8", "END3"],
-  ],
-  [
-    ["START", "N1"],
-    ["N1", "T1", "N2"],
-    ["N2", "B2"],
-    ["B2", "J1"],
-    ["J1", "J2"],
-    ["J2", "C2", "N4"],
-    ["N4", "T4", "B7"],
-    ["B7", "J3"],
-    ["J3", "T5", "END2"],
-  ],
-  [
-    ["START", "N1"],
-    ["N1", "T1", "N2"],
-    ["N2", "B2"],
-    ["B2", "J1"],
-    ["J1", "J2"],
-    ["J2", "C2", "N4"],
-    ["N4", "T4", "B7"],
-    ["B7", "C3", "N8"],
-    ["N8", "B8"],
-    ["B8", "END3"],
-  ],
-  [
-    ["START", "N1"],
-    ["N1", "T1", "N2"],
-    ["N2", "B2"],
-    ["B2", "J1"],
-    ["J1", "J2"],
-    ["J2", "B6"],
-    ["B6", "J3"],
-    ["B7", "J3"],
-    ["B7", "C3", "N8"],
-    ["N8", "B8"],
-    ["B8", "END3"],
-  ],
-];
-
-// docs/맵 시간 배분.md의 B1~B8 구간 초. 지금 상자 길이는 BUILDING_DWELL_SEC로
-// 균일하게 정한다(현재 맵 길이에 이 값들 10~15초가 다 들어가지 않아서) — 이 표는
-// 건물별 체류 시간을 되살릴 때의 목표값으로 남겨 둔다.
-const BUILDING_SEC = {
-  B1: 10,
-  B2: 10,
-  B3: 15,
-  B4: 10,
-  B5: 10,
-  B6: 10,
-  B7: 11,
-  B8: 10,
-};
-
-// 건물마다 실제 도로에서 어느 두 지점 사이에 서 있는지 — ROADS 그래프 그대로.
-// B7만 없다 — B7은 진짜 3방향 갈림길(N4/T4 쪽, J3 쪽, C3 쪽)이라 방향이 하나로
-// 안 정해진다. 그때그때 고른 경로가 실제로 어느 쪽에서 들어와 어느 쪽으로
-// 나가는지를 보고 정한다(computeBuildings 안에서 처리).
-const BUILDING_NEIGHBORS = {
-  B1: ["N1", "N7"],
-  B2: ["N2", "J1"],
-  B3: ["C1", "N3"],
-  B4: ["N3", "N5"],
-  B5: ["N6", "N4"],
-  B6: ["J2", "J3"],
-  B8: ["N8", "END3"],
-};
-
 function dirVec(h) {
   return { x: Math.cos(h), z: Math.sin(h) };
 }
@@ -462,19 +248,6 @@ function perpVec(h) {
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
 }
-function pt(id) {
-  return N[id];
-}
-
-// 노드 이름이 신호등(T#)·공사장(C#)이면 그 타입을, 아니면 null을 준다.
-// 도로를 색칠할 때 이 노드 주변만 다른 색으로 칠하는 데 쓴다. 타입은 유지하고
-// (S로 안 바꾼다) 색만 구분하는 것이 목적이다.
-function nodeZone(name) {
-  if (/^T\d+$/.test(name)) return "T";
-  if (/^C\d+$/.test(name)) return "C";
-  return null;
-}
-
 // 각 웨이포인트에서 "이 폭만큼 옆으로 벌리면 옆 구간과 이가 맞는" 방향을 구한다.
 // 그냥 각 구간마다 자기 방향의 수직으로만 벌리면(perpVec(구간 heading)) 꺾이는
 // 지점에서 안쪽은 틈이, 바깥쪽은 겹침(계단처럼 튀어나온 턱)이 생긴다 — 실제로
@@ -512,19 +285,6 @@ function offsetDirs(waypoints) {
   return dirs;
 }
 
-// 홉 목록(각 홉이 노드 이름 배열)을 하나의 이어진 웨이포인트 이름·좌표로 편다.
-// 이름도 같이 돌려주는 이유 — 건물(B7 등) 방향과 게이트 안내를 계산하려면
-// 좌표만으론 부족하고, 그 지점이 무슨 노드였는지 알아야 한다.
-function buildRouteWaypoints(hops) {
-  let names = [...hops[0]];
-  for (let i = 1; i < hops.length; i++) {
-    let hop = hops[i];
-    if (hop[0] !== names[names.length - 1]) hop = [...hop].reverse();
-    names = names.concat(hop.slice(1));
-  }
-  return { names, waypoints: names.map(pt) };
-}
-
 // opts.onNavHint(event) — 큐 맨 앞 항목이 새로 안내될 때마다 그 항목 전체를
 // 그대로 넘긴다(회전·게이트·공사장·신호등 전부). main.js가 이걸 그대로
 // phone.pushMap(event)에 넘기면, 폰 쪽이 event.kind로 문장을 고른다
@@ -553,7 +313,7 @@ export function createWorld(container, opts = {}) {
 
   const camera = new THREE.PerspectiveCamera(75, 1, 0.1, 300);
 
-  // 시작할 때 유효 경로 7개 중 하나를 무작위로 고르고, 그 경로만 짓는다.
+  // 시작할 때 유효 경로 9개 중 하나를 무작위로 고르고, 그 경로만 짓는다.
   const routeIndex = Math.floor(Math.random() * ROUTES.length);
   const { names: routeNames, waypoints } = buildRouteWaypoints(
     ROUTES[routeIndex],
@@ -2194,8 +1954,8 @@ function buildCityRoads(scene) {
     side: THREE.DoubleSide,
   });
 
-  const xs = Object.values(N).map((p) => p[0]),
-    zs = Object.values(N).map((p) => p[1]);
+  const xs = Object.values(MAP_NODES).map((p) => p[0]),
+    zs = Object.values(MAP_NODES).map((p) => p[1]);
   const pad = 20;
   const groundMinZ = Math.min(...zs) - pad,
     groundMaxZ = Math.max(...zs) + pad;
@@ -2398,81 +2158,6 @@ const TRAFFICLIGHT_PART_COLOR = {
   빨간불: COLOR.trafficRed,
   초록불: COLOR.trafficGreen,
 };
-
-const modelUnitCache = {};
-function loadModelUnit(url, partColor) {
-  if (!modelUnitCache[url]) {
-    modelUnitCache[url] = new Promise((resolve, reject) => {
-      new GLTFLoader().load(
-        url,
-        (gltf) => {
-          const raw = gltf.scene;
-          raw.traverse((child) => {
-            if (!child.isMesh) return;
-            const name = child.name.replace(/_\d+$/, "");
-            const color = partColor[name];
-            child.material = new THREE.MeshStandardMaterial({
-              color: color !== undefined ? color : 0xcfd4da,
-              side: THREE.DoubleSide,
-            });
-          });
-          const box = new THREE.Box3().setFromObject(raw);
-          raw.position.set(
-            -(box.min.x + box.max.x) / 2,
-            -box.min.y,
-            -(box.min.z + box.max.z) / 2,
-          );
-          const unit = new THREE.Group();
-          unit.add(raw);
-          resolve({
-            unit,
-            width: box.max.x - box.min.x,
-            height: box.max.y - box.min.y,
-            depth: box.max.z - box.min.z,
-          });
-        },
-        undefined,
-        reject,
-      );
-    });
-  }
-  return modelUnitCache[url];
-}
-
-// Blockbench에서 색상·텍스처를 직접 입혀 export한 에셋 전용 로더 — GLB 안에
-// 이미 완성된 Material·Texture가 들어 있으므로 loadModelUnit처럼 이름을 보고
-// MeshStandardMaterial로 덮어쓰지 않는다(덮어쓰면 텍스처가 통째로 날아간다).
-// bbox 정규화(바닥 anchor·XZ 중심)만 loadModelUnit과 동일하게 해 준다 —
-// 새로 추가하는 에셋은 이쪽을 쓴다.
-function loadTexturedModelUnit(url) {
-  if (!modelUnitCache[url]) {
-    modelUnitCache[url] = new Promise((resolve, reject) => {
-      new GLTFLoader().load(
-        url,
-        (gltf) => {
-          const raw = gltf.scene;
-          const box = new THREE.Box3().setFromObject(raw);
-          raw.position.set(
-            -(box.min.x + box.max.x) / 2,
-            -box.min.y,
-            -(box.min.z + box.max.z) / 2,
-          );
-          const unit = new THREE.Group();
-          unit.add(raw);
-          resolve({
-            unit,
-            width: box.max.x - box.min.x,
-            height: box.max.y - box.min.y,
-            depth: box.max.z - box.min.z,
-          });
-        },
-        undefined,
-        reject,
-      );
-    });
-  }
-  return modelUnitCache[url];
-}
 
 // 잔디(도로망 바깥)를 도시처럼 채운다. 배치 순서가 곧 공간 우선권이다 —
 // 건물(가장 큼) → 가로등(연석 옆) → 화단(빈틈) → 나무(남은 잔디). 모든 후보는
@@ -2991,33 +2676,4 @@ function finishTexture(cnv) {
 
 function hexColor(n) {
   return "#" + n.toString(16).padStart(6, "0");
-}
-
-// ── 임시 토스트 — 검증용. 나중에 진짜 HUD가 생기면 이 자리를 대체한다. ──────
-function buildToast(container) {
-  // position:fixed로 뷰포트 기준 배치한다 — container.style.position을 건드리면
-  // index.html의 #stage{position:fixed;inset:0}를 인라인 스타일이 덮어써서
-  // 캔버스 크기 계산이 깨진다(실제로 겪은 버그).
-  const el = document.createElement("div");
-  // top:44px — 상단 중앙의 부스터 게이지 바(top:16, 높이 14)와 겹치지 않게 그 아래에 둔다.
-  el.style.cssText = `
-    position:fixed; top:44px; left:50%; transform:translate(-50%,-8px);
-    display:flex; align-items:center; gap:10px; padding:10px 20px;
-    background:rgba(27,29,33,0.82); color:#fff; border-radius:10px;
-    font:600 15px -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans KR",sans-serif;
-    opacity:0; transition:opacity .15s, transform .15s; pointer-events:none; z-index:10;
-  `;
-  container.appendChild(el);
-  return el;
-}
-function showToast(el, arrow, text, sticky = false) {
-  el.innerHTML = `<span style="font-size:20px;line-height:1">${arrow}</span><span>${text}</span>`;
-  el.style.opacity = "1";
-  el.style.transform = "translate(-50%,0)";
-  el.dataset.sticky = sticky ? "1" : "";
-}
-function hideToast(el) {
-  if (el.dataset.sticky === "1") return;
-  el.style.opacity = "0";
-  el.style.transform = "translate(-50%,-8px)";
 }
