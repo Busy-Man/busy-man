@@ -817,20 +817,25 @@ const PED_COAT_TONES = ["#4C5A66", "#5A4F58", "#3F4C52", "#5C5A4C"];
 
 // 아래 pedSpriteCanvas가 실제로 그리는 좌표에서 뽑은 값이다. 판 크기를 여기서
 // 역산하므로 그림을 고치면 이 넷도 같이 고쳐야 한다.
-const PED_SPR_W = 64; // 캔버스 폭
-const PED_SPR_H = 128; // 캔버스 높이
-const PED_SPR_HEAD_TOP = 14.5; // 머리카락 arc 위쪽 끝 = 중심 27 − 반지름 12.5
+const PED_SPR_W = 64; // 캔버스 논리 폭 — geometry 계산 기준(§createPedSpriteKit), 실제 픽셀 해상도와 분리됐다
+const PED_SPR_H = 128; // 캔버스 논리 높이 — 위와 같음
+const PED_SPR_HEAD_TOP = 15; // 머리카락 arc 위쪽 끝 = 중심 27 − 반지름 12
 const PED_SPR_FOOT = 124; // 다리 아래쪽 끝(92+32) = 그림자 타원 중심 = 접지선
+// 근접 시 흐림 개선(요구사항) — 필터링(기본값 선형, §894 주석)은 그대로 두고 실제 캔버스
+// 해상도만 올린다. 그리기 좌표(24,92 같은 값들)는 전부 논리 64x128 기준 그대로 두고
+// ctx.scale로 확대해서 그리므로, 아래 좌표를 하나도 고칠 필요가 없다.
+const PED_SPR_SCALE = 2;
 
 // 행인 그림 — docs/renderer-comparison.html의 pedSprite(coat)를 좌표까지 그대로
 // 옮겼다. 단색 판 두 장(몸통 상자 + 머리 상자)으로는 멀리서 기둥으로만 읽혀서,
 // 코트·팔·가방·머리가 그려진 그림 한 장을 빌보드에 붙인다. 원본이 64x128 캔버스
-// 기준이라 크기를 바꾸지 않는다 — 바꾸면 안의 좌표를 전부 다시 잡아야 한다.
+// 기준이라 그리기 좌표는 바꾸지 않는다 — 바꾸면 안의 좌표를 전부 다시 잡아야 한다.
 function pedSpriteCanvas(coat) {
   const cnv = document.createElement("canvas");
-  cnv.width = 64;
-  cnv.height = 128;
+  cnv.width = PED_SPR_W * PED_SPR_SCALE;
+  cnv.height = PED_SPR_H * PED_SPR_SCALE;
   const ctx = cnv.getContext("2d");
+  ctx.scale(PED_SPR_SCALE, PED_SPR_SCALE);
   // 발밑 그림자를 텍스처 안에 같이 그린다 — 바닥에 깔 별도 메시가 필요 없다.
   ctx.fillStyle = "rgba(30,36,42,.13)";
   ctx.beginPath();
@@ -868,7 +873,12 @@ function pedSpriteCanvas(coat) {
   ctx.fill();
   ctx.fillStyle = "#2A2E34"; // 머리카락
   ctx.beginPath();
-  ctx.arc(32, 27, 12.5, Math.PI, 0);
+  // 반지름을 12.5(얼굴보다 큼)에서 12(얼굴과 동일)로 줄였다 — 원래는 호가 얼굴 원보다
+  // 넓어 아래 앞머리 띠(사각형, 폭 24 = 20~44)보다도 더 튀어나와 있었다. 해상도를
+  // 올리기 전엔 흐림에 가려 안 보였지만(§PED_SPR_SCALE) 선명해지면서 드러났다. 반지름을
+  // 얼굴 반지름·띠 폭 절반과 맞추면 호의 가장 넓은 지점(y=27)이 정확히 띠 끝(20, 44)과
+  // 겹쳐 튀어나오지 않는다. 띠 자체는 건드리지 않는다.
+  ctx.arc(32, 27, 12, Math.PI, 0);
   ctx.fill();
   ctx.fillRect(20, 26, 24, 5);
   return cnv;
