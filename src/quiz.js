@@ -415,12 +415,9 @@ function injectStyle() {
 .bm-quiz{
   position:fixed; inset:0; z-index:200;          /* 대역: 캔버스 0~9 / HUD 10~99 / 폰 100~199 / 모달 200~299 */
   display:flex; align-items:center; justify-content:center;
-  /* 불투명이어야 한다. 반투명(.42)이던 동안에는 뒤(z-index:100)의 대화 폰 말풍선이
-     비쳐 보였고, 근거 문자를 읽으면서 답을 고를 수 있었다 — 화면이 크거나 축소할수록
-     더 잘 읽혔다. 폰을 숨기는 대신 막을 불투명하게 두는 쪽을 고른 것은, 이게 창 크기와
-     줌 배율에 전혀 의존하지 않는 유일한 방식이기 때문이다. */
-  background:#14181E;
+  background:rgba(20,24,30,.42);
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans KR",sans-serif;
+  transition:background .26s linear;
 }
 /* 세로로 길어야 폰으로 읽힌다. 내용에 맞춰 높이가 줄면 카드가 되고,
    그러면 「문자에 답장한다」가 아니라 「문제를 푼다」로 보인다.
@@ -435,9 +432,8 @@ function injectStyle() {
   transition:transform .26s cubic-bezier(.16,.84,.44,1);
 }
 /* 등장은 화면 바깥에서 위로. 페이드인이 아니다 —
-   문자가 도착해서 폰을 들어 올리는 동작으로 읽혀야 한다 (docs/ui-spec.md §등장).
-   막까지 같이 페이드인시키면 첫 프레임에 막이 투명해 뒤의 대화 폰이 그대로 노출된다.
-   올라오는 것은 카드뿐이고 막은 처음부터 끝까지 불투명하다. */
+   문자가 도착해서 폰을 들어 올리는 동작으로 읽혀야 한다 (docs/ui-spec.md §등장) */
+.bm-quiz-enter{ background:rgba(20,24,30,0) }
 .bm-quiz-enter .bm-quiz-phone{ transform:translateY(calc(50vh + 100%)) }
 
 .bm-quiz-bar{
