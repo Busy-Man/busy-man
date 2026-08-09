@@ -1669,6 +1669,11 @@ function buildRegularBuildingVisuals(scene, placements) {
   loadTexturedModelUnit(BUILDING_MAIN_URL)
     .then((buildingUnit) => {
       const buildingSc = REGULAR_BUILDING_LEN / buildingUnit.depth;
+      // 폭은 depth 기준 스케일을 그대로 따르면 GLB 원본 비율에 따라 도로 폭을
+      // 넘어설 수 있다(실제로 튀어나오는 버그가 확인됨) — 폭만 따로 상한을 둬
+      // 늘어난 실제 폭이 REGULAR_BUILDING_LEN을 넘지 않게 한다. 게이트 간격에
+      // 쓰이는 depth·height 스케일은 그대로 유지한다.
+      const widthSc = Math.min(buildingSc, REGULAR_BUILDING_LEN / buildingUnit.width);
 
       for (const b of placements) {
         if (b.id === "B7") continue; // B7은 buildB7이 이미 절차적으로 그렸다
@@ -1680,7 +1685,7 @@ function buildRegularBuildingVisuals(scene, placements) {
         const building = buildingUnit.unit.clone(true);
         building.position.set(b.chain[1][0], 0, b.chain[1][1]);
         building.rotation.y = yaw;
-        building.scale.setScalar(buildingSc);
+        building.scale.set(widthSc, buildingSc, buildingSc);
         scene.add(building);
       }
     })
