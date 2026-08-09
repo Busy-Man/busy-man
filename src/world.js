@@ -146,8 +146,6 @@ const COLOR = {
   // 공사장(C) 바닥만 주황으로 구분한다(벽은 fence2.glb라 구분색 없음).
   cFloor: 0xf5c9a0, // C 공사장 바닥 — 주황 계열
   cFloor2: 0xf0b986,
-  ped: 0x7c848e, // 행인 몸통 — prototype 그대로
-  pedHead: 0x69717b, // 행인 머리 — prototype 그대로
   goal: 0x2f6f6b, // 도착 지점 — prototype의 accent(청록)
   crosswalk1: 0x22262b, // 신호등 바닥 횡단보도 — 진한 회색/검정
   crosswalk2: 0xf2f4f7, // 횡단보도 흰 줄
@@ -184,10 +182,7 @@ const COLOR = {
 // 옆으로 튕긴다. 아직 진짜 AI는 없다 — 앞을 보게 만드는 장애물일 뿐. 좌표계가
 // 곧은 z-복도가 아니라 꺾이는 경로라, 위치는 "경로 진행거리(s) + 좌우 오프셋"으로
 // 잡아 길을 따라 배치한다.
-const PED_BODY_H = 1.42; // 몸통 높이 — prototype
-const PED_HEAD_TOP = 1.76; // 머리 꼭대기 — prototype
-const PED_HALF = 0.32; // 몸통 반폭 — prototype
-const PED_HEAD_HALF = 0.17; // 머리 반폭 — prototype
+const PED_HEAD_TOP = 1.76; // 정수리 높이 = 스프라이트 판 전체 높이 — prototype
 const PED_LANE_HALF = 3.2; // 좌우로 흩어지는 범위(복도 반폭 3.5보다 안쪽) — prototype
 const PED_SPEED_MIN = 1.4; // 다가오는 속도 하한 — prototype
 const PED_SPEED_VAR = 0.9; // 속도 편차 — prototype
@@ -1008,50 +1003,96 @@ function pointAtArcLength(segments, s, off) {
 // 행인은 카메라를 향해 서는 납작한 판(빌보드)이다 — prototype이 z를 향한 사각형을
 // 그린 것과 같은데, 여기선 길이 꺾이므로 매 프레임 플레이어 쪽으로 Y축만 돌린다.
 // 지오메트리는 원점 기준(로컬 XY 평면, 발이 y=0)으로 만들어 위치·회전만 갱신한다.
-function pedBillboardGeometry(halfW, y0, y1) {
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute(
-    "position",
-    new THREE.BufferAttribute(
-      new Float32Array([
-        -halfW,
-        y0,
-        0,
-        halfW,
-        y0,
-        0,
-        halfW,
-        y1,
-        0,
-        -halfW,
-        y1,
-        0,
-      ]),
-      3,
-    ),
-  );
-  geo.setIndex([0, 1, 2, 0, 2, 3]);
-  geo.computeVertexNormals();
-  return geo;
+
+// 코트 톤 4종 — docs/renderer-comparison.html의 PED_SPR 그대로. 톤을 섞어야 같은
+// 그림 한 장이 줄지어 선 것으로 안 보인다.
+const PED_COAT_TONES = ["#4C5A66", "#5A4F58", "#3F4C52", "#5C5A4C"];
+
+// 행인 그림 — docs/renderer-comparison.html의 pedSprite(coat)를 좌표까지 그대로
+// 옮겼다. 단색 판 두 장(몸통 상자 + 머리 상자)으로는 멀리서 기둥으로만 읽혀서,
+// 코트·팔·가방·머리가 그려진 그림 한 장을 빌보드에 붙인다. 원본이 64x128 캔버스
+// 기준이라 크기를 바꾸지 않는다 — 바꾸면 안의 좌표를 전부 다시 잡아야 한다.
+function pedSpriteCanvas(coat) {
+  const cnv = document.createElement("canvas");
+  cnv.width = 64;
+  cnv.height = 128;
+  const ctx = cnv.getContext("2d");
+  // 발밑 그림자를 텍스처 안에 같이 그린다 — 바닥에 깔 별도 메시가 필요 없다.
+  ctx.fillStyle = "rgba(30,36,42,.13)";
+  ctx.beginPath();
+  ctx.ellipse(32, 124, 17, 5, 0, 0, 6.3);
+  ctx.fill();
+  ctx.fillStyle = "#2E333A"; // 다리
+  ctx.fillRect(24, 92, 7, 32);
+  ctx.fillRect(34, 92, 7, 32);
+  ctx.fillStyle = coat; // 코트
+  ctx.beginPath();
+  ctx.moveTo(19, 44);
+  ctx.lineTo(45, 44);
+  ctx.lineTo(48, 98);
+  ctx.lineTo(16, 98);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "rgba(0,0,0,.13)"; // 코트 오른쪽 절반에 음영 — 납작해 보이지 않게
+  ctx.beginPath();
+  ctx.moveTo(36, 44);
+  ctx.lineTo(45, 44);
+  ctx.lineTo(48, 98);
+  ctx.lineTo(38, 98);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#3D444C"; // 팔
+  ctx.fillRect(14, 50, 7, 40);
+  ctx.fillRect(43, 50, 7, 40);
+  ctx.fillStyle = "#4A5158"; // 가방
+  ctx.beginPath();
+  ctx.roundRect(44, 72, 14, 18, 3);
+  ctx.fill();
+  ctx.fillStyle = "#C6A88C"; // 얼굴
+  ctx.beginPath();
+  ctx.arc(32, 32, 12, 0, 6.3);
+  ctx.fill();
+  ctx.fillStyle = "#2A2E34"; // 머리카락
+  ctx.beginPath();
+  ctx.arc(32, 27, 12.5, Math.PI, 0);
+  ctx.fill();
+  ctx.fillRect(20, 26, 24, 5);
+  return cnv;
+}
+
+// 지오메트리 한 장 + 톤 수만큼의 재질만 만들어 모든 행인이 나눠 쓴다 — 행인마다
+// 캔버스를 그리면 맵 하나에 수백 장이 된다. 인스턴스마다 다른 것은 위치·회전뿐이다.
+function createPedSpriteKit() {
+  // 원본 캔버스가 64x128이라 폭을 높이의 절반으로 잡아야 그림이 안 눌린다.
+  const geo = new THREE.PlaneGeometry(PED_HEAD_TOP * (64 / 128), PED_HEAD_TOP);
+  geo.translate(0, PED_HEAD_TOP / 2, 0); // PlaneGeometry는 중심 기준 — 발을 y=0으로 내린다
+  const mats = PED_COAT_TONES.map((coat) => {
+    const tex = new THREE.CanvasTexture(pedSpriteCanvas(coat));
+    // 도로 무늬용 finishTexture(반복 + 니어리스트)를 쓰지 않는다 — 사람 그림은
+    // 가까이서 확대되므로 계단이 그대로 드러난다. 기본값(클램프 + 선형)이 맞다.
+    tex.colorSpace = THREE.SRGBColorSpace; // 캔버스에 적은 색 그대로 나오게
+    return new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      side: THREE.DoubleSide,
+    });
+  });
+  return { geo, mats };
+}
+
+function pedSpriteMesh(kit) {
+  const mat = kit.mats[Math.floor(Math.random() * kit.mats.length)];
+  return new THREE.Mesh(kit.geo, mat);
 }
 
 // 맵 전체 도로망에 행인을 흩어 세운다 — 플레이어가 걷는 경로뿐 아니라 다른 길에도.
 // 각 논리 도로(pedRoads, mergeStraightRoads 결과)를 자기 진행거리로 따라가며 같은
 // 간격(prototype 상수)으로 배치하므로, 어디를 봐도 밀도가 같고 특정 구간에 몰리지
-// 않는다. 몸통·머리 지오메트리와 재질은 하나씩만 만들어 공유한다. 건물 기준 생성
+// 않는다. 스프라이트 지오메트리와 재질은 하나씩만 만들어 공유한다. 건물 기준 생성
 // 제한은 없다(건물 내부 포함 자유 배치) — 게이트(spawnBlocks) 근처와 출발 지점
 // 바로 앞만 비운다.
 function createPedestrians(scene, pedRoads, spawnBlocks) {
-  const bodyGeo = pedBillboardGeometry(PED_HALF, 0, PED_BODY_H);
-  const headGeo = pedBillboardGeometry(PED_HEAD_HALF, PED_BODY_H, PED_HEAD_TOP);
-  const bodyMat = new THREE.MeshBasicMaterial({
-    color: COLOR.ped,
-    side: THREE.DoubleSide,
-  });
-  const headMat = new THREE.MeshBasicMaterial({
-    color: COLOR.pedHead,
-    side: THREE.DoubleSide,
-  });
+  const kit = createPedSpriteKit();
 
   const startPt = pt("START");
 
@@ -1070,10 +1111,8 @@ function createPedestrians(scene, pedRoads, spawnBlocks) {
       const c = pointAtArcLength(segs, s, off);
       if (Math.hypot(c.x - startPt[0], c.z - startPt[1]) < PED_START_S)
         continue;
-      const body = new THREE.Mesh(bodyGeo, bodyMat);
-      const head = new THREE.Mesh(headGeo, headMat);
-      scene.add(body);
-      scene.add(head);
+      const sprite = pedSpriteMesh(kit);
+      scene.add(sprite);
       peds.push({
         segs,
         len,
@@ -1084,8 +1123,7 @@ function createPedestrians(scene, pedRoads, spawnBlocks) {
         dir: Math.random() < 0.5 ? -1 : 1, // 도로 따라 오가는 방향(양방향 섞임)
         sway: Math.random() * Math.PI * 2,
         hit: false,
-        body,
-        head,
+        sprite,
       });
     }
   }
@@ -1107,11 +1145,8 @@ function stepPedestrians(peds, dt, px, pz, heading, canHit) {
     else if (p.s > p.len) p.s -= p.len;
     p.sway += dt * 3;
     const pos = pointAtArcLength(p.segs, p.s, p.off + Math.sin(p.sway) * 0.12);
-    p.body.position.set(pos.x, 0, pos.z);
-    p.head.position.set(pos.x, 0, pos.z);
-    const theta = Math.atan2(px - pos.x, pz - pos.z); // 플레이어를 바라보게
-    p.body.rotation.y = theta;
-    p.head.rotation.y = theta;
+    p.sprite.position.set(pos.x, 0, pos.z);
+    p.sprite.rotation.y = Math.atan2(px - pos.x, pz - pos.z); // 플레이어를 바라보게
     // 충돌은 원이 아니라 상자로 판정한다 — prototype처럼 진행방향으로 ±HIT_DEPTH,
     // 좌우로 ±HIT_HALF. 원(반경)으로 하면 빠른 전진 때 판정 창이 너무 얕아 거의
     // 안 부딪힌다. 진행방향/좌우 성분으로 분해해서 각각 임계값과 비교한다.
@@ -1195,16 +1230,7 @@ function createEvents(
   const navHints = [];
   const nodeS = (i) => (i < segments.length ? segments[i].startS : totalLength);
 
-  const bodyGeo = pedBillboardGeometry(PED_HALF, 0, PED_BODY_H);
-  const headGeo = pedBillboardGeometry(PED_HEAD_HALF, PED_BODY_H, PED_HEAD_TOP);
-  const bodyMat = new THREE.MeshBasicMaterial({
-    color: COLOR.ped,
-    side: THREE.DoubleSide,
-  });
-  const headMat = new THREE.MeshBasicMaterial({
-    color: COLOR.pedHead,
-    side: THREE.DoubleSide,
-  });
+  const pedKit = createPedSpriteKit();
   // barricade.glb는 비동기로 로드되므로, 자리(위치·회전)만 여기서 정해 빈
   // 그룹을 세워 두고 모델은 loadBarricadeUnit이 끝난 뒤 붙인다(fence.glb와
   // 같은 방식) — 그 그룹을 여기 모아 뒀다가 createWorld가 로드 완료 후 순회한다.
@@ -1260,15 +1286,7 @@ function createEvents(
       // 군중은 갇힘 판정 구간(startS)이 아니라 실제로 색칠되는 노란 구역
       // 경계에 세운다(요구사항) — expandZones와 같은 폭(ZONE_SEC)을 쓴다.
       const zoneStartS = centerS - zoneHalf;
-      const crowd = buildCrowd(
-        scene,
-        segments,
-        zoneStartS,
-        bodyGeo,
-        headGeo,
-        bodyMat,
-        headMat,
-      );
+      const crowd = buildCrowd(scene, segments, zoneStartS, pedKit);
       // 이 구역엔 패널티용 군중이 이미 서 있다 — 지도 전체에 흩뿌리는 랜덤 배치
       // 행인이 그 위에 겹쳐 나오면 사람이 몰려 보이고 충돌 판정도 꼬인다. 갇힘
       // 판정 구간(startS~endS)과 같은 반경(half)으로 이 구역만 생성 금지시킨다 —
@@ -1361,15 +1379,7 @@ function buildTrafficLightGroup(segments, s) {
 // 더 많아 보이게 한다(요구사항). 각 행인은 home 위치를 기억하고(재시작 시
 // 되돌아갈 자리), 안전 차선이 열리면 그 차선 행인만 나머지 두 차선으로 흩어져
 // 비켜선다.
-function buildCrowd(
-  scene,
-  segments,
-  zoneStartS,
-  bodyGeo,
-  headGeo,
-  bodyMat,
-  headMat,
-) {
+function buildCrowd(scene, segments, zoneStartS, kit) {
   const crowd = [];
   for (let row = 0; row < 2; row++) {
     const cs = zoneStartS + (1 - row) * TL_CROWD_GAP; // row0(안쪽)=+GAP, row1(마지막,벽 앞)=zoneStartS
@@ -1378,10 +1388,8 @@ function buildCrowd(
         const s0 = cs + (Math.random() * 2 - 1) * TL_CROWD_JITTER_S;
         const off0 =
           LANE_X[lane] + (Math.random() * 2 - 1) * TL_CROWD_JITTER_LAT;
-        const body = new THREE.Mesh(bodyGeo, bodyMat);
-        const head = new THREE.Mesh(headGeo, headMat);
-        scene.add(body);
-        scene.add(head);
+        const sprite = pedSpriteMesh(kit);
+        scene.add(sprite);
         crowd.push({
           s: s0,
           s0,
@@ -1390,8 +1398,7 @@ function buildCrowd(
           off: off0,
           targetOff: off0,
           sway: Math.random() * Math.PI * 2,
-          body,
-          head,
+          sprite,
         });
       }
     }
@@ -1502,11 +1509,8 @@ function stepEventVisual(events, dt, prevS, x, z, heading, segments) {
           c.s,
           c.off + Math.sin(c.sway) * 0.1,
         );
-        c.body.position.set(pos.x, 0, pos.z);
-        c.head.position.set(pos.x, 0, pos.z);
-        const theta = Math.atan2(x - pos.x, z - pos.z);
-        c.body.rotation.y = theta;
-        c.head.rotation.y = theta;
+        c.sprite.position.set(pos.x, 0, pos.z);
+        c.sprite.rotation.y = Math.atan2(x - pos.x, z - pos.z);
       }
     }
   }
