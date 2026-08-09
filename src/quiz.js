@@ -61,6 +61,22 @@ const DT_MAX = 0.033;
 
 let styleInjected = false;
 
+// sounds/README.md 배정: game_start(모달 진입) · correct/incorrect(정오답) · bell(3초 남음).
+// 캐시 없이 매번 새 Audio를 만든다 — 정오답·타임아웃이 겹쳐 울릴 일이 없어 재생 인스턴스
+// 재사용을 고민할 이유가 없다. 자동재생 정책으로 play()가 거부돼도 게임 진행엔 영향 없다.
+//
+// 경로는 이 파일(src/quiz.js) 기준이 아니라 문서(index.html) 기준으로 풀린다 — Audio()에
+// 넘기는 문자열은 import 지정자가 아니라 일반 URL이다. 그래서 "./sounds/"다. "../sounds/"로
+// 쓰면 로컬 루트 서빙에서는 우연히 맞아도, GitHub Pages의 "/busy-man/" 하위 경로에서는
+// 저장소 바깥으로 나가 404가 난다 (AGENTS.md §6).
+// 볼륨은 main.js의 설정 패널이 window.__sfxVolume에 써 둔 값을 그대로 읽는다 —
+// state.js의 4개 접점을 늘리지 않으려고 별도 전역을 쓴다(게임 로직이 아니라 UI 설정값).
+function playSound(name) {
+  const a = new Audio("./sounds/" + name + ".mp3");
+  a.volume = window.__sfxVolume ?? 0.5;
+  a.play().catch(() => {});
+}
+
 /**
  * @param {HTMLElement} root
  * @param {{ content: object, state: object }} opts
@@ -85,6 +101,7 @@ export function mountQuiz(root, opts) {
   let current = null; // { quiz, el, timerEl }
   let askLeft = nextGap(); // 0이면 주기는 끝났고, 근거 문자 자격만 기다린다
   let exhausted = false; // 풀을 다 쓴 뒤 경고를 매 주기 찍지 않으려고 둔다
+  let bellPlayed = false; // 카운트다운 3초 시점 종을 모달당 한 번만 울린다
   let phoneActiveTime = 0;
   let sourceRenderedAt = new Map();
   let last = performance.now();
@@ -113,8 +130,12 @@ export function mountQuiz(root, opts) {
       if (countdownLeft <= 0) {
         countdownLeft = 0;
         judge(-1); // 무응답
-      } else if (current) {
-        current.timerEl.textContent = countdownLeft.toFixed(1);
+      } else {
+        if (current) current.timerEl.textContent = countdownLeft.toFixed(1);
+        if (!bellPlayed && countdownLeft <= 3) {
+          bellPlayed = true;
+          playSound("bell");
+        }
       }
     } else {
       // 모달이 떠 있는 동안에는 다음 질문까지의 시간이 흐르지 않는다. 답하는 데 쓴 10초가
@@ -180,7 +201,9 @@ export function mountQuiz(root, opts) {
 
     current = { quiz, el, timerEl: el.querySelector(".bm-quiz-timer") };
     countdownLeft = TUNING.countdownSec;
+    bellPlayed = false;
     state.quizOpen = true;
+    playSound("game_start"); // sounds/README.md: 퀴즈 모달이 뜰 때
   }
 
   function onKeyDown(event) {
@@ -201,6 +224,7 @@ export function mountQuiz(root, opts) {
     if (!current) return;
     const { quiz, el } = current;
     const correct = picked === quiz.answer;
+    playSound(correct ? "correct" : "incorrect");
 
     let penaltyKind = null;
     if (correct) {
@@ -261,6 +285,7 @@ export function mountQuiz(root, opts) {
     exhausted = false;
     askLeft = nextGap();
     countdownLeft = 0;
+    bellPlayed = false;
     penaltyLeft = 0;
     phoneActiveTime = 0;
     sourceRenderedAt = new Map();

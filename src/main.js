@@ -12,12 +12,54 @@ import { state } from "./state.js";
 
 const stage = document.getElementById("stage");
 
+// SFX(효과음) 전용 볼륨 — world.js·quiz.js의 playSound도 이 값을 그대로 읽는다.
+// state.js의 4개 접점을 늘리지 않으려고 별도 전역을 쓴다(게임 로직이 아니라 UI 설정값).
+window.__sfxVolume = 0.5;
+
+// sounds/README.md 배정: game_start(시작 버튼) · 시간 초과 game_over_1 · 도착 성공 game_clear.
+// 경로는 이 파일 기준이 아니라 문서(index.html) 기준으로 풀린다(AGENTS.md §6) — quiz.js의
+// playSound와 같은 이유로 "./sounds/"를 쓴다.
+function playSound(name) {
+  const a = new Audio("./sounds/" + name + ".mp3");
+  a.volume = window.__sfxVolume;
+  a.play().catch(() => {});
+}
+
+// sounds/README.md의 이벤트 매핑엔 없지만 별도 요청으로 추가: 배경음악.
+// 사이트 접속 시점(모듈 로드) 부터 무한 루프 — 시작 화면에서도 이미 들려야 한다.
+// 브라우저 자동재생 정책은 사용자 상호작용 전 play()를 거부하는 경우가 대부분이라,
+// 로드 즉시 한 번 시도하고 막히면 첫 클릭/키 입력에서 한 번 더 시도한다.
+const bgm = new Audio("./sounds/bgm.mp3");
+bgm.loop = true;
+bgm.volume = 0.5;
+function tryPlayBgm() {
+  bgm.play().catch(() => {});
+}
+tryPlayBgm();
+addEventListener("pointerdown", tryPlayBgm, { once: true });
+addEventListener("keydown", tryPlayBgm, { once: true });
+
 // quiz.js는 mountQuiz 직후부터 자체 타이머로 질문 주기를 세므로 시작 전에는
 // 표지만 렌더링한다. 월드·폰·퀴즈는 체크인 버튼을 누른 뒤 함께 만든다.
 const startScreen = makeStartScreen(startGame);
 document.body.appendChild(startScreen.el);
 
+// "출근 시작" 버튼도 스페이스로 누를 수 있어야 한다(요구사항, 클릭은 유지) — 스페이스는
+// 확인·출근시작·다시 시작 같은 긍정 동작, esc는 설정·취소 쪽이라 시작 화면엔 아직
+// esc로 할 일이 없다(설정 버튼은 게임이 시작된 뒤에만 생긴다).
+let gameStarted = false;
+addEventListener("keydown", (e) => {
+  if (gameStarted) return;
+  if (e.key === " ") {
+    e.preventDefault();
+    startGame();
+  }
+});
+
 async function startGame() {
+  if (gameStarted) return;
+  gameStarted = true;
+  playSound("game_start"); // sounds/README.md: 시작 버튼을 눌렀을 때
   const loadingScreen = makeLoadingScreen();
   document.body.appendChild(loadingScreen.el);
   startScreen.hide();
@@ -77,19 +119,61 @@ async function startGame() {
   // 본다(prototype과 동일, docs/기획_1차_보완.md). phone.js는 키보드를 안 듣기로
   // 했으므로(파일 상단 주석) 이 라우팅도 A(main.js) 몫이다.
   addEventListener("keydown", (e) => {
+    // 스페이스 = 확인·긍정(다시 시작 확인모달의 "확인", 결과 화면의 "다시 시작"),
+    // esc = 설정·취소(같은 모달의 "취소", 결과 화면에서도 설정 열기) — 화면마다
+    // 이 둘로 고정한다(요구사항, 클릭 이벤트는 그대로 유지). 지금 떠 있는 화면을
+    // 우선순위로 먼저 보고, 해당하면 여기서 끝낸다 — R/이동 키 라우팅까지 내려가지 않는다.
+    if (confirmOpen) {
+      if (e.key === " ") {
+        e.preventDefault();
+        confirmRestart();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        cancelRestart();
+      }
+      return;
+    }
+    if (settingsOpen) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeSettings();
+      }
+      return;
+    }
+    if (restarting) return; // 새 월드가 준비되는 동안은 아무 키도 받지 않는다
+    if (world.arrived || timedOut) {
+      if (e.key === " ") {
+        e.preventDefault();
+        restart();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        openSettings();
+      } else if (e.key.toLowerCase() === "r") {
+        e.preventDefault();
+        restart();
+      }
+      return;
+    }
+    if (e.key === "Escape") {
+      // 퀴즈가 뜬 동안(isPaused())엔 열지 않는다 — 그 위에 얹어도 quiz.js의
+      // rAF 카운트다운(B 소유)을 이쪽에서 멈출 수 없다, R 가드와 같은 이유.
+      if (!isPaused()) {
+        e.preventDefault();
+        openSettings();
+      }
+      return;
+    }
     if (e.key === " ") {
       phone.setVisible(false);
       e.preventDefault();
       return;
     }
     const k = e.key.toLowerCase();
-    // R — 다시 시작 확인 모달. 게임이 끝났거나(도착·시간초과) 이미 떠 있으면 무시한다.
-    // 퀴즈가 뜬 동안(isPaused())에도 무시한다 — quiz.js가 자기 rAF로 카운트다운을
-    // 돌리는데(B 소유), 그 위에 모달을 얹어도 이쪽에선 그 타이머를 멈출 수 없다.
+    // R — 다시 시작 확인 모달. 퀴즈가 뜬 동안(isPaused())에도 무시한다 — quiz.js가
+    // 자기 rAF로 카운트다운을 돌리는데(B 소유), 그 위에 모달을 얹어도 이쪽에선
+    // 그 타이머를 멈출 수 없다.
     if (k === "r") {
-      if (world.arrived || timedOut) {
-        restart();
-      } else if (!confirmOpen && !isPaused() && !restarting) {
+      if (!confirmOpen && !isPaused() && !restarting) {
         confirmOpen = true;
         restartConfirm.show();
       }
@@ -103,7 +187,7 @@ async function startGame() {
     }
   });
   addEventListener("keyup", (e) => {
-    if (e.key === " " && !world.arrived) {
+    if (e.key === " " && !world.arrived && !timedOut) {
       phone.setVisible(true);
       return;
     }
@@ -121,6 +205,7 @@ async function startGame() {
   let clearTime = null;
   let timedOut = false; // 성공 제한 시간을 넘겨 실패한 상태
   let confirmOpen = false; // R로 띄운 "다시 시작" 확인 모달이 떠 있는 동안 true
+  let settingsOpen = false; // 설정 패널이 떠 있는 동안 true
   let restarting = false; // 새 월드 에셋이 준비되는 동안 업데이트를 멈춘다
   function isPaused() {
     return state.quizOpen;
@@ -128,9 +213,10 @@ async function startGame() {
 
   // 도착이든 시간초과든 게임이 끝나면 폰을 내리고 퀴즈 루프를 끊는다 — 결과 모달 위에
   // 폰·퀴즈가 얹히지 않게. clearTime === null 게이트로 한 번만 부른다.
-  function endGame() {
+  function endGame(success) {
     phone.setVisible(false);
     quiz.destroy();
+    playSound(success ? "game_clear" : "game_over_1");
   }
 
   async function restart() {
@@ -176,18 +262,18 @@ async function startGame() {
   const boostBar = makeBoostBar();
   const result = makeResult(restart);
   // R로 여는 "다시 시작" 확인 모달. 취소하면 그냥 닫고, 확인하면 restart()를 부른다 —
-  // 둘 다 confirmOpen을 반드시 꺼야 loop()가 다시 시간·이동을 흘려보낸다.
-  const restartConfirm = makeRestartConfirm(
-    () => {
-      confirmOpen = false;
-      restartConfirm.hide();
-      restart();
-    },
-    () => {
-      confirmOpen = false;
-      restartConfirm.hide();
-    },
-  );
+  // 둘 다 confirmOpen을 반드시 꺼야 loop()가 다시 시간·이동을 흘려보낸다. 이름 붙은
+  // 함수로 빼는 이유는 클릭과 스페이스/esc가 같은 동작을 불러야 하기 때문이다(요구사항).
+  function confirmRestart() {
+    confirmOpen = false;
+    restartConfirm.hide();
+    restart();
+  }
+  function cancelRestart() {
+    confirmOpen = false;
+    restartConfirm.hide();
+  }
+  const restartConfirm = makeRestartConfirm(confirmRestart, cancelRestart);
   // 좌상단에 [시간][부스터]를 같은 줄에 가로로 둔다(요구사항: 타임→부스터 순, 둘 다 왼쪽,
   // 일직선). 부딪힘 횟수는 상시 HUD에서 빼고 결과 모달에서만 보여준다(요구사항).
   const topLeft = document.createElement("div");
@@ -196,16 +282,55 @@ async function startGame() {
   topLeft.style.cssText =
     "position:fixed; top:2vh; left:1.8vh; z-index:10; display:flex; align-items:center; gap:1.7vh;";
   topLeft.append(timeBar.el, boostBar.el);
-  document.body.append(topLeft, result.el, restartConfirm.el);
+
+  // 우측 상단 설정 버튼 — BGM/SFX 볼륨과 "메인 화면 가기"만 담는다(요구사항 범위).
+  // 결과 화면(z-index 20) 위에서도 눌려야 하므로("메인 화면 가기"가 거기서도 필요) 그보다
+  // 위, 퀴즈·R확인 모달(z-index 200~300)보다는 아래로 둔다 — 그 두 모달이 떠 있는 동안은
+  // 물리적으로 덮여 클릭도 안 된다.
+  const settings = makeSettingsPanel({
+    bgm,
+    initialSfxVolume: window.__sfxVolume,
+    onSfxVolume: (v) => {
+      window.__sfxVolume = v;
+    },
+    onGoMain: () => location.reload(),
+  });
+  function openSettings() {
+    settingsOpen = true;
+    settings.show();
+  }
+  function closeSettings() {
+    settingsOpen = false;
+    settings.hide();
+  }
+  settings.button.addEventListener("click", () => {
+    if (settingsOpen) closeSettings();
+    else openSettings();
+  });
+
+  document.body.append(
+    topLeft,
+    result.el,
+    restartConfirm.el,
+    settings.button,
+    settings.panel,
+  );
 
   let last = performance.now();
   function loop(now) {
     const dt = Math.min(0.033, (now - last) / 1000);
     last = now;
 
-    // 퀴즈로 멈췄거나, R 확인 모달이 떠 있거나, 게임이 끝났으면(도착·시간초과)
+    // 퀴즈로 멈췄거나, R 확인 모달·설정 패널이 떠 있거나, 게임이 끝났으면(도착·시간초과)
     // 시간·이동을 멈춘다. 화면은 계속 그린다.
-    if (!isPaused() && !confirmOpen && !restarting && !world.arrived && !timedOut) {
+    if (
+      !isPaused() &&
+      !confirmOpen &&
+      !settingsOpen &&
+      !restarting &&
+      !world.arrived &&
+      !timedOut
+    ) {
       elapsed += dt;
       world.update(dt, input);
       // 성공 제한 시간을 넘기면 실패로 확정한다. 도착 판정보다 뒤에서 보므로, 같은
@@ -216,11 +341,11 @@ async function startGame() {
 
     // 끝나는 순간 한 번만(clearTime===null) 결과 모달을 띄운다. 도착=성공, 시간초과=실패.
     if (world.arrived && clearTime === null) {
-      endGame();
+      endGame(true);
       clearTime = elapsed;
       result.show(clearTime, world.hits, true);
     } else if (timedOut && clearTime === null) {
-      endGame();
+      endGame(false);
       clearTime = elapsed;
       result.show(clearTime, world.hits, false);
     }
@@ -321,6 +446,71 @@ function makeBoostBar() {
     set(gauge) {
       const pct = Math.min(100, Math.max(0, gauge));
       fill.style.width = pct + "%";
+    },
+  };
+}
+
+// 우측 상단 설정 버튼 + 패널. BGM/SFX 볼륨 슬라이더(기본 0.5)와 "메인 화면 가기"만
+// 담는다 — 요구사항 범위 밖의 항목(음소거, 화질 등)은 넣지 않는다.
+function makeSettingsPanel({ bgm, initialSfxVolume, onSfxVolume, onGoMain }) {
+  const button = document.createElement("button");
+  button.textContent = "⚙";
+  button.setAttribute("aria-label", "설정");
+  button.style.cssText = `
+    position:fixed; top:16px; right:16px; z-index:25;
+    width:40px; height:40px; border-radius:50%; border:0; cursor:pointer;
+    background:rgba(27,29,33,0.55); color:#fff; font-size:18px;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,0.18);
+  `;
+
+  const panel = document.createElement("div");
+  panel.style.cssText = `
+    position:fixed; top:64px; right:16px; z-index:25; display:none;
+    background:#fff; color:#1B1D21; border-radius:14px; padding:18px 20px;
+    box-shadow:0 12px 40px rgba(0,0,0,0.3); width:220px;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans KR",sans-serif;
+  `;
+
+  function makeSlider(labelText, initial, onInput) {
+    const wrap = document.createElement("label");
+    wrap.style.cssText =
+      "display:block; font-size:13px; font-weight:600; margin-bottom:14px;";
+    const span = document.createElement("div");
+    span.textContent = labelText;
+    span.style.cssText = "margin-bottom:6px;";
+    const input = document.createElement("input");
+    input.type = "range";
+    input.min = "0";
+    input.max = "1";
+    input.step = "0.01";
+    input.value = String(initial);
+    input.style.cssText = "width:100%;";
+    input.addEventListener("input", () => onInput(Number(input.value)));
+    wrap.append(span, input);
+    return wrap;
+  }
+
+  const bgmSlider = makeSlider("배경음악", bgm.volume, (v) => (bgm.volume = v));
+  const sfxSlider = makeSlider("효과음", initialSfxVolume, onSfxVolume);
+
+  const mainBtn = document.createElement("button");
+  mainBtn.textContent = "메인 화면 가기";
+  mainBtn.style.cssText = `
+    font-family:inherit; font-size:14px; font-weight:600; color:#fff; cursor:pointer;
+    background:#A3324A; border:0; padding:9px 0; border-radius:8px; width:100%;
+  `;
+  mainBtn.addEventListener("click", onGoMain);
+
+  panel.append(bgmSlider, sfxSlider, mainBtn);
+
+  return {
+    button,
+    panel,
+    show() {
+      panel.style.display = "block";
+    },
+    hide() {
+      panel.style.display = "none";
     },
   };
 }
