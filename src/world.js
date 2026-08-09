@@ -1008,6 +1008,13 @@ function pointAtArcLength(segments, s, off) {
 // 그림 한 장이 줄지어 선 것으로 안 보인다.
 const PED_COAT_TONES = ["#4C5A66", "#5A4F58", "#3F4C52", "#5C5A4C"];
 
+// 아래 pedSpriteCanvas가 실제로 그리는 좌표에서 뽑은 값이다. 판 크기를 여기서
+// 역산하므로 그림을 고치면 이 넷도 같이 고쳐야 한다.
+const PED_SPR_W = 64; // 캔버스 폭
+const PED_SPR_H = 128; // 캔버스 높이
+const PED_SPR_HEAD_TOP = 14.5; // 머리카락 arc 위쪽 끝 = 중심 27 − 반지름 12.5
+const PED_SPR_FOOT = 124; // 다리 아래쪽 끝(92+32) = 그림자 타원 중심 = 접지선
+
 // 행인 그림 — docs/renderer-comparison.html의 pedSprite(coat)를 좌표까지 그대로
 // 옮겼다. 단색 판 두 장(몸통 상자 + 머리 상자)으로는 멀리서 기둥으로만 읽혀서,
 // 코트·팔·가방·머리가 그려진 그림 한 장을 빌보드에 붙인다. 원본이 64x128 캔버스
@@ -1063,9 +1070,17 @@ function pedSpriteCanvas(coat) {
 // 지오메트리 한 장 + 톤 수만큼의 재질만 만들어 모든 행인이 나눠 쓴다 — 행인마다
 // 캔버스를 그리면 맵 하나에 수백 장이 된다. 인스턴스마다 다른 것은 위치·회전뿐이다.
 function createPedSpriteKit() {
-  // 원본 캔버스가 64x128이라 폭을 높이의 절반으로 잡아야 그림이 안 눌린다.
-  const geo = new THREE.PlaneGeometry(PED_HEAD_TOP * (64 / 128), PED_HEAD_TOP);
-  geo.translate(0, PED_HEAD_TOP / 2, 0); // PlaneGeometry는 중심 기준 — 발을 y=0으로 내린다
+  // 판 높이를 PED_HEAD_TOP으로 잡으면 행인이 예전 두 박스 시절보다 작아진다 —
+  // 그림이 캔버스를 꽉 채우지 않기 때문이다. 사람은 머리 끝(14.5)부터 접지선
+  // (124)까지 109.5px뿐이고 나머지 18.5px는 여백이라, 128px를 1.76에 그대로
+  // 맞추면 사람은 1.76의 85.5%인 1.5로 보인다. 그래서 "사람 부분"이 정확히
+  // PED_HEAD_TOP이 되도록 판 전체 크기를 역산한다(폭도 같은 비율로 커진다).
+  const unit = PED_HEAD_TOP / (PED_SPR_FOOT - PED_SPR_HEAD_TOP); // 캔버스 1px의 월드 크기
+  const geo = new THREE.PlaneGeometry(PED_SPR_W * unit, PED_SPR_H * unit);
+  // PlaneGeometry는 중심 기준이다. 발이 캔버스 바닥이 아니라 그보다 4px 위에
+  // 있으므로(그림자 아래쪽 절반이 남아 있다) 그만큼 판을 더 내려야 접지선이
+  // y=0에 온다 — 안 내리면 행인이 공중에 뜬다.
+  geo.translate(0, (PED_SPR_H / 2 - (PED_SPR_H - PED_SPR_FOOT)) * unit, 0);
   const mats = PED_COAT_TONES.map((coat) => {
     const tex = new THREE.CanvasTexture(pedSpriteCanvas(coat));
     // 도로 무늬용 finishTexture(반복 + 니어리스트)를 쓰지 않는다 — 사람 그림은
