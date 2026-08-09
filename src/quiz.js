@@ -455,7 +455,7 @@ function injectStyle() {
 /* 수신 말풍선. phone.js 의 .bm-person 과 같은 언어여야 한 대의 폰으로 읽힌다 */
 .bm-quiz-ask{
   background:#F1F3F6; color:#2A2F36; border-radius:9px; padding:11px 13px;
-  font-size:13.5px; line-height:20px; font-weight:600; word-break:break-all;
+  font-size:15.5px; line-height:23px; font-weight:600; word-break:break-all;
 }
 .bm-quiz-sender{
   margin:0 0 5px 4px; color:#69717C; font-size:11px; font-weight:650;
