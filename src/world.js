@@ -208,7 +208,7 @@ const LANE_HALF = 1.05; // 차선 반폭
 // ── 공사장(C) 바리게이트 ──
 const BARR_LEAD_SEC = 1; // 도착 약 1초 전 바닥에서 올라온다
 const BARR_RISE_SEC = 0.6; // 올라오는 애니메이션 시간
-const BARR_H = 2.3; // 다 올라온 높이
+const BARR_H = 1.5; // 다 올라온 높이
 const BARR_STOP = 0.9; // 막힐 때 바리게이트 이만큼 앞에서 멈춘다
 
 // ── 신호등(T) ──
@@ -2642,7 +2642,7 @@ function decorateGrass(scene, xs, zs, pad) {
 // 한 번만 로드해 재사용한다. 원본 재질 3개(검정/주황/하양, material 0/1/2)에
 // 색이 없어 그대로 쓰면 흰색이 된다 — 큐브 이름(검정/주황/하양) 그대로 색만
 // 입힌다(요구사항). 주황은 COLOR.barricadeOrange로 최대한 채도 높게 잡았다.
-const BARRICADE_MODEL_URL = "./assets/map/barricade.glb";
+const BARRICADE_MODEL_URL = "./assets/map/barricade3.glb";
 const BARRICADE_PART_COLOR = {
   검정: COLOR.barricadeBlack,
   주황: COLOR.barricadeOrange,
