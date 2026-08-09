@@ -60,6 +60,17 @@ import {
   pt,
 } from "./world-map-data.js";
 
+// sounds/README.md 배정: dash(가속 시작) · people_collision(행인 충돌 시).
+// 경로는 이 파일 기준이 아니라 문서(index.html) 기준으로 풀린다 — quiz.js의 playSound와
+// 같은 이유로 "./sounds/"를 쓴다(AGENTS.md §6, GitHub Pages 하위 경로 대비).
+// 볼륨은 main.js의 설정 패널이 window.__sfxVolume에 써 둔 값을 그대로 읽는다 —
+// state.js의 4개 접점을 늘리지 않으려고 별도 전역을 쓴다(게임 로직이 아니라 UI 설정값).
+function playSound(name) {
+  const a = new Audio("./sounds/" + name + ".mp3");
+  a.volume = window.__sfxVolume ?? 0.5;
+  a.play().catch(() => {});
+}
+
 // ── 튜닝 상수 ────────────────────────────────────
 const EYE = 1.62;
 const SPEED = 6.0;
@@ -447,6 +458,7 @@ export function createWorld(container, opts = {}) {
   let stun = 0, // 행인과 부딪힌 뒤 감속이 남은 시간
     hitCount = 0;
   let toastLeft = 0; // > 0 이면 잘못된 게이트 토스트가 떠 있고, 0이 되면 지운다
+  let wasBoosting = false; // dash 사운드를 부스터 시작 프레임에만 한 번 울리려고 둔다
 
   function update(dt, input) {
     // 이동 전에: 신호등에 안전 차선이 아닌 채로 진입했는지(=갇힘) 먼저 판단한다.
@@ -487,6 +499,8 @@ export function createWorld(container, opts = {}) {
     if (boosting) {
       state.gauge = Math.max(0, state.gauge - BOOST_DRAIN_PER_SEC * dt);
     }
+    if (boosting && !wasBoosting) playSound("dash"); // sounds/README.md: 가속 시
+    wasBoosting = boosting;
 
     if (turnLeft && !turnRight) headingVel -= TURN_ACCEL * dt;
     else if (turnRight && !turnLeft) headingVel += TURN_ACCEL * dt;
@@ -592,6 +606,7 @@ export function createWorld(container, opts = {}) {
       hitCount++;
       stun = HIT_STUN;
       pvx = hit.pushSign * HIT_KNOCK; // 옆으로 튕긴다
+      playSound("people_collision"); // sounds/README.md: 행인 충돌 시
     }
 
     if (!arrived && s >= totalLength - 1) {
@@ -613,6 +628,7 @@ export function createWorld(container, opts = {}) {
     stun = 0;
     hitCount = 0;
     toastLeft = 0;
+    wasBoosting = false;
     for (const p of peds) {
       p.s = p.s0;
       p.hit = false;

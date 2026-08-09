@@ -1,0 +1,6 @@
+- game_start: 메인 화면에서 게임 시작 버튼을 눌렀을 때, 퀴즈 모달이 뜰 때
+- game_over_*: 게임 오버 시 (번갈아가면서 테스트)
+- correct / incorrect: 퀴즈 정오답 판정 시
+- dash: 가속 시
+- bell: 퀴즈 제한 시간이 3초 남았을 때
+- people_collision: 행인 충돌 시
