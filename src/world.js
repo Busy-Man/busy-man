@@ -12,7 +12,7 @@
 //
 // docs/aaa.jpg 노드 좌표(N)와 도로 연결(ROADS)은 이전 버전 그대로다 — 도로망 전체는
 // 지도 맥락으로 화면에 다 그리지만("선택 안 된 길도 UI에 나와야 한다"), 실제로
-// 걸을 수 있는(충돌·갈림길 판정이 붙는) 건 docs/맵 시간 배분.md의 유효 경로 7개 중
+// 걸을 수 있는(충돌·갈림길 판정이 붙는) 건 docs/맵 시간 배분.md의 유효 경로 9개 중
 // 시작할 때 무작위로 고른 하나뿐이다. 갈림길에서는 화면 위 토스트로 "이 방향으로
 // 꺾인다"만, 건물 게이트 앞에서는 "이 문으로 들어간다"만 미리 알려준다 — 알려만
 // 주지 실제로 대신 해주지는 않는다. 다른 문(게이트)·다른 길은 실제로 쓰는 것과
@@ -42,6 +42,23 @@
 import * as THREE from "../vendor/three.module.js";
 import { GLTFLoader } from "../vendor/GLTFLoader.js";
 import { state } from "./state.js";
+import { buildToast, hideToast, showToast } from "./world-ui.js";
+import {
+  addInstancedCopies,
+  loadModelUnit,
+  loadTexturedModelUnit,
+  makeInstanceMatrix,
+} from "./world-assets.js";
+import {
+  BUILDING_NEIGHBORS,
+  MAP_NODES,
+  NODE_DEGREE,
+  ROADS,
+  ROUTES,
+  buildRouteWaypoints,
+  nodeZone,
+  pt,
+} from "./world-map-data.js";
 
 // ── 튜닝 상수 ────────────────────────────────────
 const EYE = 1.62;
@@ -64,8 +81,6 @@ const TURN_ACCEL = 6,
 // docs/aaa.jpg 원본 좌표로는 대표 경로가 33초 안팎(SPEED=6)이라 짧았다 → 2.1을
 // 곱해 자주 나오는 경로들이 약 70초에 들어오게 했다. 비율을 유지하는 균등 확대라
 // 특정 구간만 급격히 짧거나 길어지지 않는다. 속도(SPEED)는 건드리지 않는다.
-const MAP_SCALE = 2.1;
-
 // 구간 목표 시간(초) → 월드 거리. 길이는 언제나 SPEED × 시간이다 — 이후 T(신호등)·
 // C(공사장) 체류를 붙일 때도 각자의 초만 정하면 이 함수로 길이가 정해지도록 남긴다.
 function durationToDistance(sec) {
@@ -150,7 +165,7 @@ const COLOR = {
   // 공사장(C) 바닥도 일반 도로와 같은 색이다 — 주황을 깔면 도로가 아니라 흙바닥처럼
   // 읽혔다. 공사장이라는 표시는 바리케이드가 이미 하고 있어 바닥까지 물들일 이유가 없다.
   goal: 0x2f6f6b, // 도착 지점 — prototype의 accent(청록)
-  crosswalk1: 0x000000, // 신호등 바닥 횡단보도 — 검정(회색이면 흰 줄의 테두리가 흐려진다)
+  crosswalk1: 0x111111, // 신호등 바닥 횡단보도 — 검정(회색이면 흰 줄의 테두리가 흐려진다)
   crosswalk2: 0xf2f4f7, // 횡단보도 흰 줄
   treeTrunk: 0xa0671b, // tree.glb 줄기 — 원본 재질에 색이 없어(흰색) 코드에서 새로 입힌다
   treeLeaf: 0x84a641, // tree.glb 잎
@@ -224,235 +239,6 @@ const TL_CROWD_PER_SLOT = 3; // 줄×차선 한 자리에 세울 인원 — 요�
 const TL_CROWD_JITTER_S = 0.5; // 한 자리 안에서 앞뒤로 흩어지는 폭(겹침 허용)
 const TL_CROWD_JITTER_LAT = 0.5; // 한 자리 안에서 좌우로 흩어지는 폭
 
-// ── docs/aaa.jpg의 노드 좌표(원본) — 그래프 구조는 그대로 둔다(나중에 건물/신호등/
-// 공사장을 되살릴 때 다시 쓴다). 이번 버전은 이 중 일부만 잇는다. 실제 좌표(N)는
-// 이 원본에 MAP_SCALE만 곱한 것 — 모양·연결은 같고 거리만 늘어난다. ────────
-const N_RAW = {
-  START: [0, 33],
-  N1: [13, 33],
-  N2: [13, 9],
-  T1: [13, 20],
-  B1: [13, 50],
-  N7: [13, 69],
-  B2: [30, 9],
-  C1: [26, 33],
-  B3: [39, 33],
-  N3: [49, 33],
-  J1: [49, 9],
-  T3: [49, 19],
-  B4: [49, 50],
-  N5: [49, 69],
-  T2: [27, 69],
-  J2: [61, 9],
-  C2: [61, 20],
-  N4: [61, 33],
-  B5: [61, 47],
-  N6: [61, 69],
-  B6: [72, 9],
-  T4: [68, 33],
-  J3: [87, 9],
-  B7: [87, 33],
-  C3: [87, 50],
-  N8: [87, 69],
-  T5: [106, 9],
-  END2: [122, 9],
-  B8: [103, 69],
-  END3: [122, 69],
-};
-
-// 원본 좌표에 MAP_SCALE만 곱한 실제 좌표 — 코드는 전부 이 N을 쓴다.
-const N = Object.fromEntries(
-  Object.entries(N_RAW).map(([k, [x, z]]) => [
-    k,
-    [x * MAP_SCALE, z * MAP_SCALE],
-  ]),
-);
-
-// 전체 도로망 — 실제로 걸을 수 있는 건 이 중 선택된 경로(ROUTES) 하나뿐이지만,
-// 나머지 길도 지도 맥락으로 화면에는 그려 준다("선택 안 된 길도 UI에 나와야 한다").
-const ROADS = [
-  ["START", "N1"],
-  ["N1", "T1", "N2"],
-  ["N2", "B2"],
-  ["B2", "J1"],
-  ["N1", "C1", "B3"],
-  ["B3", "N3"],
-  ["N1", "B1"],
-  ["B1", "N7"],
-  ["N7", "T2", "N5"],
-  ["J1", "T3", "N3"],
-  ["J1", "J2"],
-  ["N3", "B4"],
-  ["B4", "N5"],
-  ["N3", "N4"],
-  ["J2", "C2", "N4"],
-  ["J2", "B6"],
-  ["B6", "J3"],
-  ["N4", "T4", "B7"],
-  ["N5", "N6", "B5"],
-  ["B5", "N4"],
-  ["B7", "J3"],
-  ["B7", "C3", "N8"],
-  ["N8", "B8"],
-  ["B8", "END3"],
-  ["J3", "T5", "END2"],
-];
-
-// 노드별 차수 — 이 노드에서 갈라지는 서로 다른 도로(ROADS 항목) 수. 3 이상이면
-// 실제 갈림길이다(유저가 화면에서 다른 길도 볼 수 있는 지점). T/C 표지는 도로
-// 중간의 마커일 뿐 ROADS 항목의 끝점이 아니라서 여기 안 잡힌다 — 마커에는
-// 실제로 고를 다른 길이 없으니 그게 맞다.
-const NODE_DEGREE = {};
-for (const road of ROADS) {
-  const a = road[0],
-    b = road[road.length - 1];
-  NODE_DEGREE[a] = (NODE_DEGREE[a] || 0) + 1;
-  NODE_DEGREE[b] = (NODE_DEGREE[b] || 0) + 1;
-}
-
-// docs/map/맵 시간 배분.md §4-1의 유효 경로 9개(60~81초 밴드)를, 위 노드 이름을
-// 잇는 "홉" 목록으로 그대로 옮겼다. 각 홉은 이전 홉의 끝점에서 이어진다(반대로
-// 쓰여 있으면 뒤집는다). 예전 7개(90~100초 밴드) 중 "중간 직진→END3"(55.5초, 우회
-// 0회 급행)는 새 밴드 밖이라 빠졌고, 대신 B4 우회 2종(END2/END3)과 하단(B1)→END3가
-// 새로 들어왔다 — 나머지 6개는 두 밴드 모두에 걸쳐 그대로 재사용된다.
-const ROUTES = [
-  [
-    ["START", "N1"],
-    ["N1", "C1", "B3"],
-    ["B3", "N3"],
-    ["N3", "B4"],
-    ["B4", "N5"],
-    ["N5", "N6", "B5"],
-    ["B5", "N4"],
-    ["N4", "T4", "B7"],
-    ["B7", "J3"],
-    ["J3", "T5", "END2"],
-  ],
-  [
-    ["START", "N1"],
-    ["N1", "C1", "B3"],
-    ["B3", "N3"],
-    ["N3", "B4"],
-    ["B4", "N5"],
-    ["N5", "N6", "B5"],
-    ["B5", "N4"],
-    ["N4", "T4", "B7"],
-    ["B7", "C3", "N8"],
-    ["N8", "B8"],
-    ["B8", "END3"],
-  ],
-  [
-    ["START", "N1"],
-    ["N1", "B1"],
-    ["B1", "N7"],
-    ["N7", "T2", "N5"],
-    ["N5", "N6", "B5"],
-    ["B5", "N4"],
-    ["N4", "T4", "B7"],
-    ["B7", "J3"],
-    ["J3", "T5", "END2"],
-  ],
-  [
-    ["START", "N1"],
-    ["N1", "B1"],
-    ["B1", "N7"],
-    ["N7", "T2", "N5"],
-    ["N5", "N6", "B5"],
-    ["B5", "N4"],
-    ["N4", "T4", "B7"],
-    ["B7", "C3", "N8"],
-    ["N8", "B8"],
-    ["B8", "END3"],
-  ],
-  [
-    ["START", "N1"],
-    ["N1", "T1", "N2"],
-    ["N2", "B2"],
-    ["B2", "J1"],
-    ["J1", "T3", "N3"],
-    ["N3", "N4"],
-    ["N4", "T4", "B7"],
-    ["B7", "J3"],
-    ["J3", "T5", "END2"],
-  ],
-  [
-    ["START", "N1"],
-    ["N1", "T1", "N2"],
-    ["N2", "B2"],
-    ["B2", "J1"],
-    ["J1", "T3", "N3"],
-    ["N3", "N4"],
-    ["N4", "T4", "B7"],
-    ["B7", "C3", "N8"],
-    ["N8", "B8"],
-    ["B8", "END3"],
-  ],
-  [
-    ["START", "N1"],
-    ["N1", "T1", "N2"],
-    ["N2", "B2"],
-    ["B2", "J1"],
-    ["J1", "J2"],
-    ["J2", "C2", "N4"],
-    ["N4", "T4", "B7"],
-    ["B7", "J3"],
-    ["J3", "T5", "END2"],
-  ],
-  [
-    ["START", "N1"],
-    ["N1", "T1", "N2"],
-    ["N2", "B2"],
-    ["B2", "J1"],
-    ["J1", "J2"],
-    ["J2", "C2", "N4"],
-    ["N4", "T4", "B7"],
-    ["B7", "C3", "N8"],
-    ["N8", "B8"],
-    ["B8", "END3"],
-  ],
-  [
-    ["START", "N1"],
-    ["N1", "T1", "N2"],
-    ["N2", "B2"],
-    ["B2", "J1"],
-    ["J1", "J2"],
-    ["J2", "B6"],
-    ["B6", "J3"],
-    ["B7", "J3"],
-    ["B7", "C3", "N8"],
-    ["N8", "B8"],
-    ["B8", "END3"],
-  ],
-];
-
-// docs/맵 시간 배분.md의 B1~B8 구간 초. 지금 상자 길이는 BUILDING_DWELL_SEC로
-// 균일하게 정한다(현재 맵 길이에 이 값들 10~15초가 다 들어가지 않아서) — 이 표는
-// 건물별 체류 시간을 되살릴 때의 목표값으로 남겨 둔다.
-const BUILDING_SEC = {
-  B1: 10,
-  B2: 10,
-  B3: 15,
-  B4: 10,
-  B5: 10,
-  B6: 10,
-  B7: 11,
-  B8: 10,
-};
-
-// 건물마다 실제 도로에서 어느 두 지점 사이에 서 있는지 — ROADS 그래프 그대로.
-// B7만 없다 — B7은 진짜 3방향 갈림길(N4/T4 쪽, J3 쪽, C3 쪽)이라 방향이 하나로
-// 안 정해진다. 그때그때 고른 경로가 실제로 어느 쪽에서 들어와 어느 쪽으로
-// 나가는지를 보고 정한다(computeBuildings 안에서 처리).
-const BUILDING_NEIGHBORS = {
-  B1: ["N1", "N7"],
-  B2: ["N2", "J1"],
-  B3: ["C1", "N3"],
-  B4: ["N3", "N5"],
-  B5: ["N6", "N4"],
-  B6: ["J2", "J3"],
-  B8: ["N8", "END3"],
-};
-
 function dirVec(h) {
   return { x: Math.cos(h), z: Math.sin(h) };
 }
@@ -462,19 +248,6 @@ function perpVec(h) {
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
 }
-function pt(id) {
-  return N[id];
-}
-
-// 노드 이름이 신호등(T#)·공사장(C#)이면 그 타입을, 아니면 null을 준다.
-// 도로를 색칠할 때 이 노드 주변만 다른 색으로 칠하는 데 쓴다. 타입은 유지하고
-// (S로 안 바꾼다) 색만 구분하는 것이 목적이다.
-function nodeZone(name) {
-  if (/^T\d+$/.test(name)) return "T";
-  if (/^C\d+$/.test(name)) return "C";
-  return null;
-}
-
 // 각 웨이포인트에서 "이 폭만큼 옆으로 벌리면 옆 구간과 이가 맞는" 방향을 구한다.
 // 그냥 각 구간마다 자기 방향의 수직으로만 벌리면(perpVec(구간 heading)) 꺾이는
 // 지점에서 안쪽은 틈이, 바깥쪽은 겹침(계단처럼 튀어나온 턱)이 생긴다 — 실제로
@@ -512,19 +285,6 @@ function offsetDirs(waypoints) {
   return dirs;
 }
 
-// 홉 목록(각 홉이 노드 이름 배열)을 하나의 이어진 웨이포인트 이름·좌표로 편다.
-// 이름도 같이 돌려주는 이유 — 건물(B7 등) 방향과 게이트 안내를 계산하려면
-// 좌표만으론 부족하고, 그 지점이 무슨 노드였는지 알아야 한다.
-function buildRouteWaypoints(hops) {
-  let names = [...hops[0]];
-  for (let i = 1; i < hops.length; i++) {
-    let hop = hops[i];
-    if (hop[0] !== names[names.length - 1]) hop = [...hop].reverse();
-    names = names.concat(hop.slice(1));
-  }
-  return { names, waypoints: names.map(pt) };
-}
-
 // opts.onNavHint(event) — 큐 맨 앞 항목이 새로 안내될 때마다 그 항목 전체를
 // 그대로 넘긴다(회전·게이트·공사장·신호등 전부). main.js가 이걸 그대로
 // phone.pushMap(event)에 넘기면, 폰 쪽이 event.kind로 문장을 고른다
@@ -538,7 +298,11 @@ export function createWorld(container, opts = {}) {
   canvas.style.cssText = "display:block;width:100%;height:100%";
   container.appendChild(canvas);
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    powerPreference: "high-performance",
+  });
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(COLOR.bg);
@@ -553,7 +317,7 @@ export function createWorld(container, opts = {}) {
 
   const camera = new THREE.PerspectiveCamera(75, 1, 0.1, 300);
 
-  // 시작할 때 유효 경로 7개 중 하나를 무작위로 고르고, 그 경로만 짓는다.
+  // 시작할 때 유효 경로 9개 중 하나를 무작위로 고르고, 그 경로만 짓는다.
   const routeIndex = Math.floor(Math.random() * ROUTES.length);
   const { names: routeNames, waypoints } = buildRouteWaypoints(
     ROUTES[routeIndex],
@@ -563,20 +327,21 @@ export function createWorld(container, opts = {}) {
   // 이 경로의 성공 제한 시간. 시작할 때 경로가 정해지면 함께 확정된다(요구사항).
   const timeLimitSec = totalLength / SPEED + TIME_LIMIT_BONUS_SEC;
 
-  buildCityRoads(scene);
+  const assetLoads = [buildCityRoads(scene)];
   // 행인 생성 금지 구간(게이트 + 신호등 구역)은 도로(pedRoads) 위의 s로 등록한다 —
   // 건물·게이트·이벤트가 pedRoads/spawnBlocks를 공유해야 같은 도로 객체로 매칭되므로
   // 여기서 한 번만 만들어 그대로 넘긴다. createPedestrians가 이 등록을 읽어야 하므로
   // 반드시 그보다 먼저 채운다(순서 중요).
   const pedRoads = buildPedRoads();
   const spawnBlocks = [];
-  const buildings = buildBuildings(
+  const { placements: buildings, ready: buildingsReady } = buildBuildings(
     scene,
     routeNames,
     waypoints,
     pedRoads,
     spawnBlocks,
   );
+  assetLoads.push(buildingsReady);
   // 공사장(C)·신호등(T) 이벤트 — 바리게이트/안전 차선을 여기서 한 번만 정한다.
   // 신호등 구역엔 패널티용 군중(buildCrowd)이 이미 서 있으므로, 지도 전체에
   // 흩뿌리는 랜덤 배치 행인이 그 위에 겹쳐 나오지 않게 spawnBlocks에도
@@ -593,7 +358,7 @@ export function createWorld(container, opts = {}) {
   // barricade.glb도 비동기 로드 — fence.glb/tree.glb와 같은 패턴(자리는 미리
   // 잡아 두고, 모델은 로드되는 대로 붙인다). 폭(w)·높이(BARR_H)는 모든
   // 바리게이트가 같으니 스케일도 한 번만 계산한다.
-  loadBarricadeUnit()
+  const barricadesReady = loadBarricadeUnit()
     .then((unit) => {
       const w = LANE_HALF * 0.95 * 2;
       const scaleX = w / unit.width,
@@ -610,9 +375,13 @@ export function createWorld(container, opts = {}) {
         err,
       );
     });
+  assetLoads.push(barricadesReady);
   // trafficLight.glb — office/tree와 같은 loadModelUnit(이름→색 매핑)을 재사용한다.
   // 목표 높이는 light.glb(가로등, 목표 2.25)의 1.3배(요구사항).
-  loadModelUnit(TRAFFICLIGHT_MODEL_URL, TRAFFICLIGHT_PART_COLOR)
+  const trafficLightsReady = loadModelUnit(
+    TRAFFICLIGHT_MODEL_URL,
+    TRAFFICLIGHT_PART_COLOR,
+  )
     .then((unit) => {
       if (unit.height < 1e-6) return;
       const sc = TRAFFICLIGHT_TARGET_HEIGHT / unit.height;
@@ -628,8 +397,14 @@ export function createWorld(container, opts = {}) {
         err,
       );
     });
+  assetLoads.push(trafficLightsReady);
   const peds = createPedestrians(scene, pedRoads, spawnBlocks);
-  buildGoalMarker(scene, waypoints);
+  assetLoads.push(buildGoalMarker(scene, waypoints));
+  // 월드가 먼저 보이면 GLB들이 하나씩 뒤늦게 붙는 과정이 그대로 노출된다.
+  // 시각 에셋 작업을 모두 기다리는 단일 Promise를 main.js에 내줘 로딩 화면을
+  // 실제 준비 상태와 맞춘다. 개별 로더는 실패를 기록하고 복구하므로 일부 에셋
+  // 오류 때문에 로딩 화면에 영구히 갇히지는 않는다.
+  const ready = Promise.all(assetLoads).then(() => undefined);
   // 안내 큐 — 회전·게이트·공사장/신호등 경고를 거리(s) 순서 하나로 합친다.
   // update()는 이 중 "아직 안 끝난 것 중 가장 가까운 것"(맨 앞) 하나만 본다.
   // 회전·경고는 판정이 없어서 도착하는 순간 그냥 resolved=true(통과)가 되고,
@@ -871,10 +646,18 @@ export function createWorld(container, opts = {}) {
   resize();
 
   return {
+    ready,
     update,
     render,
     resize,
     reset,
+    destroy() {
+      // 재시작은 새 경로를 만들기 위해 월드를 통째로 다시 만든다. 이전 캔버스와
+      // WebGL 컨텍스트를 남기면 화면은 하나여도 렌더러가 계속 쌓인다.
+      toast.remove();
+      renderer.dispose();
+      canvas.remove();
+    },
     get hits() {
       return hitCount;
     }, // 행인과 부딪힌 누적 횟수 — main.js가 HUD로 읽는다
@@ -1657,9 +1440,11 @@ function buildBuildings(scene, routeNames, waypoints, pedRoads, spawnBlocks) {
       }
     }
   }
-  buildRegularBuildingVisuals(scene, placements);
-  buildB7Visual(scene);
-  return placements;
+  const ready = Promise.all([
+    buildRegularBuildingVisuals(scene, placements),
+    buildB7Visual(scene),
+  ]);
+  return { placements, ready };
 }
 
 // ── 일반 건물(B1~B6, B8) GLB 에셋 — docs/map/참고_이미지.png, B7만 예외로
@@ -1679,14 +1464,15 @@ const B7_MODEL_URL = "./assets/map/B7.glb";
 // 시각 요소만 비동기로 얹는다(office/myCompany와 같은 패턴 — 로드가 끝나는
 // 대로 붙는다).
 function buildRegularBuildingVisuals(scene, placements) {
-  loadTexturedModelUnit(BUILDING_MAIN_URL)
+  return loadTexturedModelUnit(BUILDING_MAIN_URL)
     .then((buildingUnit) => {
+      const transforms = [];
+      const pillarBounds = measurePillarBounds(buildingUnit.unit);
       for (const b of placements) {
         if (b.id === "B7") continue; // B7은 buildB7이 이미 절차적으로 그렸다
-        const building = buildingUnit.unit.clone(true);
-        placeRegularBuildingAtGates(building, b);
-        scene.add(building);
+        transforms.push(regularBuildingMatrixAtGates(pillarBounds, b));
       }
+      addInstancedCopies(scene, buildingUnit.unit, transforms);
     })
     .catch((err) => {
       console.error("건물 GLB 로드 실패 — 건물이 안 보인다", err);
@@ -1696,7 +1482,7 @@ function buildRegularBuildingVisuals(scene, placements) {
 // BB.glb의 통로 방향은 로컬 X축이고, 네 Pillar 줄은 로컬 Z축에 놓여 있다.
 // bbox 축으로 맞추면 에셋의 장축·단축을 뒤집어 과도하게 커지고, 가로/세로 구역 중
 // 하나가 반드시 틀어진다. 게이트 판정과 동일한 좌표에 Pillar 배열 자체를 맞춘다.
-function placeRegularBuildingAtGates(building, placement) {
+function measurePillarBounds(building) {
   const pillars = [];
   building.updateMatrixWorld(true);
   building.traverse((child) => {
@@ -1706,15 +1492,38 @@ function placeRegularBuildingAtGates(building, placement) {
       .getCenter(new THREE.Vector3());
     pillars.push({ x: center.x, z: center.z });
   });
-  if (!pillars.length) {
-    building.position.set(placement.chain[1][0], 0, placement.chain[1][1]);
-    return;
-  }
+  if (!pillars.length) return null;
+  return {
+    minX: Math.min(...pillars.map((pillar) => pillar.x)),
+    maxX: Math.max(...pillars.map((pillar) => pillar.x)),
+    minZ: Math.min(...pillars.map((pillar) => pillar.z)),
+    maxZ: Math.max(...pillars.map((pillar) => pillar.z)),
+  };
+}
+
+function regularBuildingMatrixAtGates(source, placement) {
+  if (!source)
+    return makeInstanceMatrix(
+      placement.chain[1][0],
+      placement.chain[1][1],
+      0,
+      1,
+      1,
+      1,
+    );
 
   const dx = placement.exit[0] - placement.entry[0];
   const dz = placement.exit[1] - placement.entry[1];
   const length = Math.hypot(dx, dz);
-  if (length < 1e-6) return;
+  if (length < 1e-6)
+    return makeInstanceMatrix(
+      placement.chain[1][0],
+      placement.chain[1][1],
+      0,
+      1,
+      1,
+      1,
+    );
   const dir = { x: dx / length, z: dz / length };
   const gatePoints = computeChainGatePoints(
     placement.chain,
@@ -1735,19 +1544,15 @@ function placeRegularBuildingAtGates(building, placement) {
           (z - placement.chain[1][1]) * dir.z,
       ),
     );
-  const sourceMinX = Math.min(...pillars.map((pillar) => pillar.x));
-  const sourceMaxX = Math.max(...pillars.map((pillar) => pillar.x));
-  const sourceMinZ = Math.min(...pillars.map((pillar) => pillar.z));
-  const sourceMaxZ = Math.max(...pillars.map((pillar) => pillar.z));
-  const scaleX = targetLength / (sourceMaxX - sourceMinX);
+  const scaleX = targetLength / (source.maxX - source.minX);
   const scaleZ =
     (GATE_LANE_X[GATE_LANE_X.length - 1] - GATE_LANE_X[0]) /
-    (sourceMaxZ - sourceMinZ);
+    (source.maxZ - source.minZ);
   const scaleY = Math.min(scaleX, scaleZ);
   // 같은 기둥이 분할 메시로 중복될 수 있으므로 평균 대신 양 끝의 가운데를 쓴다.
   const sourceCenter = {
-    x: (sourceMinX + sourceMaxX) / 2,
-    z: (sourceMinZ + sourceMaxZ) / 2,
+    x: (source.minX + source.maxX) / 2,
+    z: (source.minZ + source.maxZ) / 2,
   };
 
   // Y축 회전에서 로컬 +X가 진행 방향, 로컬 +Z가 게이트의 가로 방향을 향하게 한다.
@@ -1758,19 +1563,20 @@ function placeRegularBuildingAtGates(building, placement) {
   const offsetZ =
     -Math.sin(yaw) * sourceCenter.x * scaleX +
     Math.cos(yaw) * sourceCenter.z * scaleZ;
-  building.scale.set(scaleX, scaleY, scaleZ);
-  building.rotation.y = yaw;
-  building.position.set(
+  return makeInstanceMatrix(
     placement.chain[1][0] - offsetX,
-    0,
     placement.chain[1][1] - offsetZ,
+    yaw,
+    scaleX,
+    scaleY,
+    scaleZ,
   );
 }
 
 // B7은 전용 T자 에셋으로만 렌더링한다. 게이트 이벤트 좌표는 buildB7과
 // computeB7GatePoints가 계속 담당하므로, 이 함수는 화면에만 영향을 준다.
 function buildB7Visual(scene) {
-  loadTexturedModelUnit(B7_MODEL_URL)
+  return loadTexturedModelUnit(B7_MODEL_URL)
     .then((b7Unit) => {
       const footprint = durationToDistance(BUILDING_DWELL_SEC);
       const longestSide = Math.max(b7Unit.width, b7Unit.depth);
@@ -2123,7 +1929,7 @@ function buildGoalMarker(scene, waypoints) {
   // myCompany.glb도 fence/barricade와 같은 패턴 — 비동기 로드라 자리(far)만 먼저
   // 정해 두고 로드되는 대로 붙인다. 입구가 결승선(플레이어가 오는 방향)을 보게
   // decorateGrass의 건물 배치와 같은 공식(atan2(dx,dz))에 "오는 방향"(-fwd)을 넣는다.
-  loadModelUnit(MYCOMPANY_MODEL_URL, MYCOMPANY_PART_COLOR)
+  return loadModelUnit(MYCOMPANY_MODEL_URL, MYCOMPANY_PART_COLOR)
     .then((unit) => {
       if (unit.height < 1e-6) return;
       const sc = MYCOMPANY_TARGET_HEIGHT / unit.height;
@@ -2194,8 +2000,8 @@ function buildCityRoads(scene) {
     side: THREE.DoubleSide,
   });
 
-  const xs = Object.values(N).map((p) => p[0]),
-    zs = Object.values(N).map((p) => p[1]);
+  const xs = Object.values(MAP_NODES).map((p) => p[0]),
+    zs = Object.values(MAP_NODES).map((p) => p[1]);
   const pad = 20;
   const groundMinZ = Math.min(...zs) - pad,
     groundMaxZ = Math.max(...zs) + pad;
@@ -2251,10 +2057,12 @@ function buildCityRoads(scene) {
   logicalRoads.forEach((road, i) => {
     buildRoadStrip(scene, road, mats, junctions, i, fenceSegments);
   });
-  loadFenceUnit()
+  const fencesReady = loadFenceUnit()
     .then((unit) => {
+      const transforms = [];
       for (const [p0, p1] of fenceSegments)
-        buildFenceSegment(scene, unit, p0, p1);
+        buildFenceSegment(unit, p0, p1, transforms);
+      addInstancedCopies(scene, unit.unit, transforms);
     })
     .catch((err) => {
       console.error("fence.glb 로드 실패 — 일반 도로 벽이 비어 보인다", err);
@@ -2262,7 +2070,8 @@ function buildCityRoads(scene) {
 
   // 잔디(도로망 바깥)를 도시처럼 꾸민다 — 건물·가로등·화단·나무. 도로 좌표 범위를
   // 그대로 넘겨 배치 경계로 쓴다(fence.glb와 별개의 비동기 로드).
-  decorateGrass(scene, xs, zs, pad);
+  const decorationsReady = decorateGrass(scene, xs, zs, pad);
+  return Promise.all([fencesReady, decorationsReady]);
 }
 
 // ── 도로 경계(일반 S + 공사장 C 공용) — fence.glb ─────────────
@@ -2307,10 +2116,9 @@ function loadFenceUnit() {
 // 기존 벽 선분(p0→p1, 바닥 y=0) 하나를 fence.glb 패널로 이어 붙인다. 높이는
 // CEIL이 아니라 FENCE_TARGET_HEIGHT(턱 정도)에 맞춰 균일 스케일하고, 패널
 // 개수×폭이 구간 길이와 정확히 같아지도록 길이 방향(로컬 X)만 따로 늘이거나
-// 줄인다 — 이음매에 틈·겹침이 남지 않는다. 매번 새로 로드하지 않고
-// loadFenceUnit이 한 번 만든 unit을 clone(true)만 해서 쓴다(지오메트리·재질은
-// 참조 공유, three.js 권장 재사용 방식).
-function buildFenceSegment(scene, fenceUnit, p0, p1) {
+// 줄인다 — 이음매에 틈·겹침이 남지 않는다. 모든 패널 변환을 모아 하나의
+// InstancedMesh 묶음으로 만들기 때문에 패널 수가 늘어도 드로우콜은 늘지 않는다.
+function buildFenceSegment(fenceUnit, p0, p1, transforms) {
   const dx = p1[0] - p0[0],
     dz = p1[1] - p0[1];
   const len = Math.hypot(dx, dz);
@@ -2325,11 +2133,16 @@ function buildFenceSegment(scene, fenceUnit, p0, p1) {
     uz = dz / len;
   for (let k = 0; k < panelCount; k++) {
     const t = k * panelLen;
-    const clone = fenceUnit.unit.clone(true);
-    clone.position.set(p0[0] + ux * t, 0, p0[1] + uz * t);
-    clone.rotation.y = heading;
-    clone.scale.set(scaleX, heightScale, heightScale);
-    scene.add(clone);
+    transforms.push(
+      makeInstanceMatrix(
+        p0[0] + ux * t,
+        p0[1] + uz * t,
+        heading,
+        scaleX,
+        heightScale,
+        heightScale,
+      ),
+    );
   }
 }
 
@@ -2339,7 +2152,7 @@ function buildFenceSegment(scene, fenceUnit, p0, p1) {
 // 색이 없어(흰색) 노드 이름으로 팔레트 색을 입힌다. fence*/barricade는 배경 장식에
 // 쓰지 않는다(도로 연석 전용) — 요구사항.
 //
-// 한 URL당 한 번만 로드해 clone(true)로 재사용한다(three.js 권장). 로컬 원점은
+// 한 URL당 한 번만 로드하고 같은 종류의 배치는 InstancedMesh로 묶는다. 로컬 원점은
 // 밑동 바닥(y=0)·수평 중심으로 옮겨, 배치할 땐 "그 좌표에 놓기"만으로 끝나게 한다.
 const OFFICE_URLS = [
   "./assets/map/office1.glb",
@@ -2398,81 +2211,6 @@ const TRAFFICLIGHT_PART_COLOR = {
   빨간불: COLOR.trafficRed,
   초록불: COLOR.trafficGreen,
 };
-
-const modelUnitCache = {};
-function loadModelUnit(url, partColor) {
-  if (!modelUnitCache[url]) {
-    modelUnitCache[url] = new Promise((resolve, reject) => {
-      new GLTFLoader().load(
-        url,
-        (gltf) => {
-          const raw = gltf.scene;
-          raw.traverse((child) => {
-            if (!child.isMesh) return;
-            const name = child.name.replace(/_\d+$/, "");
-            const color = partColor[name];
-            child.material = new THREE.MeshStandardMaterial({
-              color: color !== undefined ? color : 0xcfd4da,
-              side: THREE.DoubleSide,
-            });
-          });
-          const box = new THREE.Box3().setFromObject(raw);
-          raw.position.set(
-            -(box.min.x + box.max.x) / 2,
-            -box.min.y,
-            -(box.min.z + box.max.z) / 2,
-          );
-          const unit = new THREE.Group();
-          unit.add(raw);
-          resolve({
-            unit,
-            width: box.max.x - box.min.x,
-            height: box.max.y - box.min.y,
-            depth: box.max.z - box.min.z,
-          });
-        },
-        undefined,
-        reject,
-      );
-    });
-  }
-  return modelUnitCache[url];
-}
-
-// Blockbench에서 색상·텍스처를 직접 입혀 export한 에셋 전용 로더 — GLB 안에
-// 이미 완성된 Material·Texture가 들어 있으므로 loadModelUnit처럼 이름을 보고
-// MeshStandardMaterial로 덮어쓰지 않는다(덮어쓰면 텍스처가 통째로 날아간다).
-// bbox 정규화(바닥 anchor·XZ 중심)만 loadModelUnit과 동일하게 해 준다 —
-// 새로 추가하는 에셋은 이쪽을 쓴다.
-function loadTexturedModelUnit(url) {
-  if (!modelUnitCache[url]) {
-    modelUnitCache[url] = new Promise((resolve, reject) => {
-      new GLTFLoader().load(
-        url,
-        (gltf) => {
-          const raw = gltf.scene;
-          const box = new THREE.Box3().setFromObject(raw);
-          raw.position.set(
-            -(box.min.x + box.max.x) / 2,
-            -box.min.y,
-            -(box.min.z + box.max.z) / 2,
-          );
-          const unit = new THREE.Group();
-          unit.add(raw);
-          resolve({
-            unit,
-            width: box.max.x - box.min.x,
-            height: box.max.y - box.min.y,
-            depth: box.max.z - box.min.z,
-          });
-        },
-        undefined,
-        reject,
-      );
-    });
-  }
-  return modelUnitCache[url];
-}
 
 // 잔디(도로망 바깥)를 도시처럼 채운다. 배치 순서가 곧 공간 우선권이다 —
 // 건물(가장 큼) → 가로등(연석 옆) → 화단(빈틈) → 나무(남은 잔디). 모든 후보는
@@ -2567,7 +2305,7 @@ function decorateGrass(scene, xs, zs, pad) {
     }
   }
 
-  Promise.all([
+  return Promise.all([
     Promise.all(OFFICE_URLS.map((u) => loadModelUnit(u, OFFICE_PART_COLOR))),
     // light2.glb는 에셋에 색·Material이 완성돼 있어 이름별 색상 덮어쓰기를 하면 안 된다.
     loadTexturedModelUnit(LIGHT_URL),
@@ -2577,13 +2315,19 @@ function decorateGrass(scene, xs, zs, pad) {
     Promise.all(TREE_URLS.map((u) => loadModelUnit(u, TREE_PART_COLOR))),
   ])
     .then(([offices, light, beds, trees]) => {
+      const officeTransforms = offices.map(() => []);
+      const lightTransforms = [];
+      const bedTransforms = beds.map(() => []);
+      const treeTransforms = trees.map(() => []);
+
       // ── 건물: 도로를 따라 양쪽에 늘어세운다. 넓은 면(±Z)이 도로를 향하고,
       // 높이를 5~8로 섞어 스카이라인이 단조롭지 않게 한다(맵분위기 배치 팁).
       let buildingCount = 0;
       const BUILDING_CAP = 64;
       alongRoads(13, (segs, s, side, dirx, dirz) => {
         if (buildingCount >= BUILDING_CAP) return;
-        const unit = offices[Math.floor(Math.random() * offices.length)];
+        const unitIndex = Math.floor(Math.random() * offices.length);
+        const unit = offices[unitIndex];
         if (unit.height < 1e-6) return;
         const sc = (7 + Math.random() * 5) / unit.height;
         const halfDepth = (unit.depth * sc) / 2;
@@ -2598,11 +2342,9 @@ function decorateGrass(scene, xs, zs, pad) {
         // 그러려면 도로 반폭(ROAD_HALF)을 더해야 한다 — 빠뜨리면 교차로 근처에서
         // 건물이 다른 도로 쪽으로 파고든다(실제로 확인된 버그).
         if (!fits(a.x, a.z, radius, ROAD_HALF + radius)) return;
-        const clone = unit.unit.clone(true);
-        clone.position.set(a.x, 0, a.z);
-        clone.rotation.y = faceRotY(dirx, dirz);
-        clone.scale.setScalar(sc);
-        scene.add(clone);
+        officeTransforms[unitIndex].push(
+          makeInstanceMatrix(a.x, a.z, faceRotY(dirx, dirz), sc, sc, sc),
+        );
         placed.push({ x: a.x, z: a.z, r: radius });
         buildingCount++;
       });
@@ -2615,28 +2357,32 @@ function decorateGrass(scene, xs, zs, pad) {
           const a = pointAtArcLength(segs, s, side * (ROAD_HALF + 0.8));
           if (isBuildingRoad(a.cx, a.cz)) return;
           if (!fits(a.x, a.z, radius, ROAD_HALF - 0.3)) return;
-          const clone = light.unit.clone(true);
-          clone.position.set(a.x, 0, a.z);
-          clone.rotation.y = faceRotY(dirx, dirz);
-          clone.scale.setScalar(sc);
-          scene.add(clone);
+          lightTransforms.push(
+            makeInstanceMatrix(a.x, a.z, faceRotY(dirx, dirz), sc, sc, sc),
+          );
           placed.push({ x: a.x, z: a.z, r: radius });
         });
       }
 
       // ── 화단: 건물·가로등이 못 채운 연석 옆 빈틈을 낮고 촘촘하게 메운다.
       alongRoads(6, (segs, s, side) => {
-        const unit = beds[Math.floor(Math.random() * beds.length)];
+        const unitIndex = Math.floor(Math.random() * beds.length);
+        const unit = beds[unitIndex];
         if (unit.height < 1e-6) return;
         const sc = (0.7 + Math.random() * 0.3) / unit.height;
         const radius = (Math.max(unit.width, unit.depth) * sc) / 2 + 0.2;
         const a = pointAtArcLength(segs, s, side * (ROAD_HALF + 0.7 + radius));
         if (!fits(a.x, a.z, radius, ROAD_HALF + 0.3)) return;
-        const clone = unit.unit.clone(true);
-        clone.position.set(a.x, 0, a.z);
-        clone.rotation.y = Math.random() * Math.PI * 2;
-        clone.scale.setScalar(sc);
-        scene.add(clone);
+        bedTransforms[unitIndex].push(
+          makeInstanceMatrix(
+            a.x,
+            a.z,
+            Math.random() * Math.PI * 2,
+            sc,
+            sc,
+            sc,
+          ),
+        );
         placed.push({ x: a.x, z: a.z, r: radius });
       });
 
@@ -2648,21 +2394,38 @@ function decorateGrass(scene, xs, zs, pad) {
         tries = 0;
       while (planted < TREE_COUNT && tries < MAX_TRY) {
         tries++;
-        const unit = trees[Math.floor(Math.random() * trees.length)];
+        const unitIndex = Math.floor(Math.random() * trees.length);
+        const unit = trees[unitIndex];
         if (unit.height < 1e-6) continue;
         const x = minX + Math.random() * (maxX - minX);
         const z = minZ + Math.random() * (maxZ - minZ);
         const radius = 1.4;
         if (!fits(x, z, radius, ROAD_HALF + 1.5)) continue;
         const sc = (2.4 + Math.random() * 1.2) / unit.height;
-        const clone = unit.unit.clone(true);
-        clone.position.set(x, 0, z);
-        clone.rotation.y = Math.random() * Math.PI * 2;
-        clone.scale.setScalar(sc);
-        scene.add(clone);
+        treeTransforms[unitIndex].push(
+          makeInstanceMatrix(
+            x,
+            z,
+            Math.random() * Math.PI * 2,
+            sc,
+            sc,
+            sc,
+          ),
+        );
         placed.push({ x, z, r: radius });
         planted++;
       }
+
+      offices.forEach((unit, i) =>
+        addInstancedCopies(scene, unit.unit, officeTransforms[i]),
+      );
+      addInstancedCopies(scene, light.unit, lightTransforms);
+      beds.forEach((unit, i) =>
+        addInstancedCopies(scene, unit.unit, bedTransforms[i]),
+      );
+      trees.forEach((unit, i) =>
+        addInstancedCopies(scene, unit.unit, treeTransforms[i]),
+      );
     })
     .catch((err) => {
       console.error("배경 도시 에셋 로드 실패 — 잔디가 비어 보인다", err);
@@ -2991,33 +2754,4 @@ function finishTexture(cnv) {
 
 function hexColor(n) {
   return "#" + n.toString(16).padStart(6, "0");
-}
-
-// ── 임시 토스트 — 검증용. 나중에 진짜 HUD가 생기면 이 자리를 대체한다. ──────
-function buildToast(container) {
-  // position:fixed로 뷰포트 기준 배치한다 — container.style.position을 건드리면
-  // index.html의 #stage{position:fixed;inset:0}를 인라인 스타일이 덮어써서
-  // 캔버스 크기 계산이 깨진다(실제로 겪은 버그).
-  const el = document.createElement("div");
-  // top:44px — 상단 중앙의 부스터 게이지 바(top:16, 높이 14)와 겹치지 않게 그 아래에 둔다.
-  el.style.cssText = `
-    position:fixed; top:44px; left:50%; transform:translate(-50%,-8px);
-    display:flex; align-items:center; gap:10px; padding:10px 20px;
-    background:rgba(27,29,33,0.82); color:#fff; border-radius:10px;
-    font:600 15px -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans KR",sans-serif;
-    opacity:0; transition:opacity .15s, transform .15s; pointer-events:none; z-index:10;
-  `;
-  container.appendChild(el);
-  return el;
-}
-function showToast(el, arrow, text, sticky = false) {
-  el.innerHTML = `<span style="font-size:20px;line-height:1">${arrow}</span><span>${text}</span>`;
-  el.style.opacity = "1";
-  el.style.transform = "translate(-50%,0)";
-  el.dataset.sticky = sticky ? "1" : "";
-}
-function hideToast(el) {
-  if (el.dataset.sticky === "1") return;
-  el.style.opacity = "0";
-  el.style.transform = "translate(-50%,-8px)";
 }
