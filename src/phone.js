@@ -250,6 +250,7 @@ function injectStyle() {
   position:fixed; left:50%; bottom:14px; width:292px; height:396px; margin-left:-146px;
   z-index:100;                                   /* 대역: 캔버스 0~9 / HUD 10~99 / 폰 100~199 / 모달 200~299 */
   background:#FBFCFD; border-radius:15px; overflow:hidden;
+  display:flex; flex-direction:column;
   box-shadow:0 0 0 8px #20242A, 0 -6px 22px rgba(20,24,30,.18);
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans KR",sans-serif;
   will-change:transform,filter,opacity;
@@ -269,16 +270,23 @@ function injectStyle() {
   font:11px ui-monospace,SFMono-Regular,Menlo,monospace; color:#8A9099;
 }
 .bm-phone-rule{ height:1px; background:#E6E9ED; margin:9px 14px 0 }
-.bm-phone-stream{ padding:14px }
+/* 아래로 붙인다. 말풍선은 아래에 쌓이는데 넘칠 때 잘려 나가던 쪽도 아래였다 —
+   즉 방금 도착한 문자가 화면 밖으로 밀렸고, 퀴즈가 묻는 것이 바로 그 문자다.
+   글자를 키우면서 최악의 경우 넘침이 45px 에서 84px 로 늘어 더 확실히 드러났다.
+   flex-end 로 두면 넘치는 쪽이 이미 다 읽은 오래된 문자가 된다. */
+.bm-phone-stream{
+  padding:14px; flex:1; min-height:0; overflow:hidden;
+  display:flex; flex-direction:column; justify-content:flex-end;
+}
 .bm-msg{
   border-radius:9px; padding:7px 12px; margin-bottom:8px;
-  font-size:12.5px; line-height:19px; word-break:break-all;
+  font-size:15px; line-height:22px; word-break:break-all;
 }
 .bm-msg b{ font-weight:600 }
 .bm-person{ background:#F1F3F6; color:#4A5058 }
 .bm-notice{ background:#F4F1EC; color:#6B5F4C }
 .bm-map{
-  background:#E3F0EE; color:#1E4F4B; font-weight:600; font-size:13.5px;
+  background:#E3F0EE; color:#1E4F4B; font-weight:600; font-size:16px;
   border-left:3px solid #2F6F6B; padding-left:9px;
 }`;
 
