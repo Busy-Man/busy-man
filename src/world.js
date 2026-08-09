@@ -651,6 +651,13 @@ export function createWorld(container, opts = {}) {
     render,
     resize,
     reset,
+    destroy() {
+      // 재시작은 새 경로를 만들기 위해 월드를 통째로 다시 만든다. 이전 캔버스와
+      // WebGL 컨텍스트를 남기면 화면은 하나여도 렌더러가 계속 쌓인다.
+      toast.remove();
+      renderer.dispose();
+      canvas.remove();
+    },
     get hits() {
       return hitCount;
     }, // 행인과 부딪힌 누적 횟수 — main.js가 HUD로 읽는다

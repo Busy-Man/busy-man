@@ -23,12 +23,17 @@ async function startGame() {
   startScreen.hide();
 
   let phone;
-  const world = createWorld(stage, {
-    // 회전·게이트·공사장·신호등 안내가 새로 뜰 때마다 이벤트 그대로 폰에 넘긴다
-    // (휴대폰 이벤트 큐 3단계). event.kind별 문장 조립은 phone.pushMap이 한다
-    // — world.js의 onNavHint 주석 참조.
-    onNavHint: (event) => phone.pushMap(event),
-  });
+  // 경로는 createWorld 안에서 뽑힌다. 재시작 때도 이 함수를 다시 호출해야
+  // 이전 길·이벤트를 재활용하지 않고 새 경로를 만들 수 있다.
+  function makeWorld() {
+    return createWorld(stage, {
+      // 회전·게이트·공사장·신호등 안내가 새로 뜰 때마다 이벤트 그대로 폰에 넘긴다
+      // (휴대폰 이벤트 큐 3단계). event.kind별 문장 조립은 phone.pushMap이 한다
+      // — world.js의 onNavHint 주석 참조.
+      onNavHint: (event) => phone.pushMap(event),
+    });
+  }
+  let world = makeWorld();
   let content;
   try {
     [content] = await Promise.all([
@@ -82,7 +87,9 @@ async function startGame() {
     // 퀴즈가 뜬 동안(isPaused())에도 무시한다 — quiz.js가 자기 rAF로 카운트다운을
     // 돌리는데(B 소유), 그 위에 모달을 얹어도 이쪽에선 그 타이머를 멈출 수 없다.
     if (k === "r") {
-      if (!confirmOpen && !isPaused() && !world.arrived && !timedOut) {
+      if (world.arrived || timedOut) {
+        restart();
+      } else if (!confirmOpen && !isPaused() && !restarting) {
         confirmOpen = true;
         restartConfirm.show();
       }
@@ -114,6 +121,7 @@ async function startGame() {
   let clearTime = null;
   let timedOut = false; // 성공 제한 시간을 넘겨 실패한 상태
   let confirmOpen = false; // R로 띄운 "다시 시작" 확인 모달이 떠 있는 동안 true
+  let restarting = false; // 새 월드 에셋이 준비되는 동안 업데이트를 멈춘다
   function isPaused() {
     return state.quizOpen;
   }
@@ -125,14 +133,30 @@ async function startGame() {
     quiz.destroy();
   }
 
-  function restart() {
-    world.reset();
-    phone.reset();
+  async function restart() {
+    if (restarting) return;
+    restarting = true;
+    const loadingScreen = makeLoadingScreen();
+    document.body.appendChild(loadingScreen.el);
+    result.hide();
+    world.destroy();
+    world = makeWorld();
+
     // R 확인 모달로 게임 도중 재시작하면 endGame()이 아직 quiz.destroy()를 부르지
     // 않은 상태다 — 살아있는 rAF 루프를 그대로 두면 새로 만든 인스턴스와 겹쳐 돌며
     // 퀴즈가 중복으로 뜬다. destroy()는 멱등이라 도착·시간초과 경로(이미 destroy된
     // 상태)에서 다시 불러도 안전하다.
     quiz.destroy();
+    try {
+      await world.ready;
+      world.render();
+    } catch (err) {
+      console.error("재시작 월드 로드 실패", err);
+      loadingScreen.showError();
+      return;
+    }
+
+    phone.reset();
     quiz = mountQuiz(document.body, { content, state });
     // 부스터 게이지는 world.reset()도 quiz.destroy/mount도 건드리지 않는다 — 남겨두면
     // 이전 판 게이지를 그대로 들고 다음 판을 시작한다. AGENTS.md §2는 gauge 기록자를
@@ -142,7 +166,9 @@ async function startGame() {
     elapsed = 0;
     clearTime = null;
     timedOut = false;
-    result.hide();
+    Object.keys(input).forEach((key) => (input[key] = false));
+    restarting = false;
+    loadingScreen.hide();
   }
 
   // ── HUD / 결과 UI (index.html은 그대로 두고 여기서 인라인으로 만든다) ──
@@ -177,7 +203,7 @@ async function startGame() {
 
     // 퀴즈로 멈췄거나, R 확인 모달이 떠 있거나, 게임이 끝났으면(도착·시간초과)
     // 시간·이동을 멈춘다. 화면은 계속 그린다.
-    if (!isPaused() && !confirmOpen && !world.arrived && !timedOut) {
+    if (!isPaused() && !confirmOpen && !restarting && !world.arrived && !timedOut) {
       elapsed += dt;
       world.update(dt, input);
       // 성공 제한 시간을 넘기면 실패로 확정한다. 도착 판정보다 뒤에서 보므로, 같은
