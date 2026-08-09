@@ -136,20 +136,25 @@ export function mountPhone(root, opts) {
     let text = '';
 
     switch (event.kind) {
+      // lane 1 이 직진이다 (world.js 의 onNavHint 주석). 이름을 비교하지 않고
+      // 인덱스로 가르는 이유는, 이름이 콘텐츠에서 오는 값이라 '오른쪽' 같은
+      // 문자열이 조금만 바뀌어도 조용히 직진으로 떨어지기 때문이다.
       case 'turn':
-        text = `${names[event.lane] === '오른쪽' ? '우회전' : names[event.lane] === '왼쪽' ? '좌회전' : '직진'}`;
+        text = event.lane === 1 ? '그대로 직진하세요' : `${names[event.lane]}으로 도세요`;
         break;
 
       case 'gate':
-        text = `${names[event.door]}`;
+        text = `${names[event.door]} 문으로 들어가세요`;
         break;
 
+      // construction 의 lane 은 막힌 차선이고 traffic 의 lane 은 안전한 차선이다.
+      // 방향이 서로 반대라 문장을 다듬을 때 제일 뒤집기 쉬운 자리다.
       case 'construction':
-        text = `주의! ${names[event.lane]} 공사 중`;
+        text = `${names[event.lane]} 차선은 공사 중이에요. 다른 차선으로 가세요`;
         break;
 
       case 'traffic':
-        text = `${names[event.lane]} 안전 차선을 이용하세요.`;
+        text = `${names[event.lane]} 차선이 안전해요. 그쪽으로 건너가세요`;
         break;
 
       default:
