@@ -18,18 +18,38 @@ const startScreen = makeStartScreen(startGame);
 document.body.appendChild(startScreen.el);
 
 async function startGame() {
+  const loadingScreen = makeLoadingScreen();
+  document.body.appendChild(loadingScreen.el);
   startScreen.hide();
 
-  const content = await fetch("./content/day1.json").then((r) => r.json());
-  const phone = mountPhone(document.body, { content, state });
-  let quiz = mountQuiz(document.body, { content, state });
-
+  let phone;
   const world = createWorld(stage, {
     // 회전·게이트·공사장·신호등 안내가 새로 뜰 때마다 이벤트 그대로 폰에 넘긴다
     // (휴대폰 이벤트 큐 3단계). event.kind별 문장 조립은 phone.pushMap이 한다
     // — world.js의 onNavHint 주석 참조.
     onNavHint: (event) => phone.pushMap(event),
   });
+  let content;
+  try {
+    [content] = await Promise.all([
+      fetch("./content/day1.json").then((r) => {
+        if (!r.ok) throw new Error(`day1.json 요청 실패 (${r.status})`);
+        return r.json();
+      }),
+      world.ready,
+    ]);
+  } catch (err) {
+    console.error("게임 초기 로드 실패", err);
+    loadingScreen.showError();
+    return;
+  }
+
+  phone = mountPhone(document.body, { content, state });
+  let quiz = mountQuiz(document.body, { content, state });
+  // 첫 렌더에서 지오메트리 업로드와 셰이더 준비가 일어나므로 로딩 화면 뒤에서
+  // 한 번 먼저 그린다. 에셋은 준비됐는데 화면을 연 직후 한 박자 멈추는 현상을 줄인다.
+  world.render();
+  loadingScreen.hide();
 
   // 회전(방향키 좌우)과 이동(A/D)을 분리해서 라우팅한다 — world.js는 키 이름을
   // 몰라도 되게 { turnLeft, turnRight, moveLeft, moveRight }로만 받는다.
@@ -526,6 +546,66 @@ function makeStartScreen(onStart) {
     el,
     hide() {
       el.remove();
+    },
+  };
+}
+
+// GLB가 장면에 하나씩 붙는 동안 캔버스를 완전히 가린다. 고정 지연이 아니라
+// world.ready와 콘텐츠 요청이 실제로 끝날 때 제거하므로 빠른 환경은 바로 시작하고,
+// 느린 환경에서는 덜 만들어진 맵이 먼저 보이지 않는다.
+function makeLoadingScreen() {
+  const el = document.createElement("div");
+  el.setAttribute("role", "status");
+  el.setAttribute("aria-live", "polite");
+  el.style.cssText = `
+    position:fixed; inset:0; z-index:40; display:grid; place-items:center;
+    color:#EEF5F7; background:#0B1B24;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Malgun Gothic","Noto Sans KR",sans-serif;
+  `;
+
+  const card = document.createElement("div");
+  card.style.cssText = "width:min(360px,calc(100vw - 48px)); text-align:center;";
+  const title = document.createElement("div");
+  title.textContent = "출근길을 준비하는 중";
+  title.style.cssText = "font-size:20px; font-weight:850; letter-spacing:-.02em;";
+  const detail = document.createElement("div");
+  detail.textContent = "도시와 교통 시설을 불러오고 있습니다.";
+  detail.style.cssText = "margin-top:9px; color:#AEC4CB; font-size:14px;";
+  const track = document.createElement("div");
+  track.style.cssText = `
+    height:6px; margin-top:24px; overflow:hidden; border-radius:999px;
+    background:rgba(174,196,203,.18);
+  `;
+  const bar = document.createElement("div");
+  bar.style.cssText = `
+    width:42%; height:100%; border-radius:inherit; background:#65D8C2;
+    animation:bm-loading-slide 1.15s ease-in-out infinite;
+  `;
+  const style = document.createElement("style");
+  style.textContent = `
+    @keyframes bm-loading-slide {
+      0% { transform:translateX(-110%); }
+      100% { transform:translateX(350%); }
+    }
+    @media (prefers-reduced-motion:reduce) {
+      .bm-loading-bar { animation:none !important; width:100% !important; opacity:.75; }
+    }
+  `;
+  bar.className = "bm-loading-bar";
+  track.appendChild(bar);
+  card.append(title, detail, track);
+  el.append(style, card);
+
+  return {
+    el,
+    hide() {
+      el.remove();
+    },
+    showError() {
+      el.setAttribute("role", "alert");
+      title.textContent = "게임을 불러오지 못했습니다";
+      detail.textContent = "페이지를 새로고침한 뒤 다시 시도해 주세요.";
+      track.remove();
     },
   };
 }

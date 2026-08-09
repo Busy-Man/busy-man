@@ -327,20 +327,21 @@ export function createWorld(container, opts = {}) {
   // 이 경로의 성공 제한 시간. 시작할 때 경로가 정해지면 함께 확정된다(요구사항).
   const timeLimitSec = totalLength / SPEED + TIME_LIMIT_BONUS_SEC;
 
-  buildCityRoads(scene);
+  const assetLoads = [buildCityRoads(scene)];
   // 행인 생성 금지 구간(게이트 + 신호등 구역)은 도로(pedRoads) 위의 s로 등록한다 —
   // 건물·게이트·이벤트가 pedRoads/spawnBlocks를 공유해야 같은 도로 객체로 매칭되므로
   // 여기서 한 번만 만들어 그대로 넘긴다. createPedestrians가 이 등록을 읽어야 하므로
   // 반드시 그보다 먼저 채운다(순서 중요).
   const pedRoads = buildPedRoads();
   const spawnBlocks = [];
-  const buildings = buildBuildings(
+  const { placements: buildings, ready: buildingsReady } = buildBuildings(
     scene,
     routeNames,
     waypoints,
     pedRoads,
     spawnBlocks,
   );
+  assetLoads.push(buildingsReady);
   // 공사장(C)·신호등(T) 이벤트 — 바리게이트/안전 차선을 여기서 한 번만 정한다.
   // 신호등 구역엔 패널티용 군중(buildCrowd)이 이미 서 있으므로, 지도 전체에
   // 흩뿌리는 랜덤 배치 행인이 그 위에 겹쳐 나오지 않게 spawnBlocks에도
@@ -357,7 +358,7 @@ export function createWorld(container, opts = {}) {
   // barricade.glb도 비동기 로드 — fence.glb/tree.glb와 같은 패턴(자리는 미리
   // 잡아 두고, 모델은 로드되는 대로 붙인다). 폭(w)·높이(BARR_H)는 모든
   // 바리게이트가 같으니 스케일도 한 번만 계산한다.
-  loadBarricadeUnit()
+  const barricadesReady = loadBarricadeUnit()
     .then((unit) => {
       const w = LANE_HALF * 0.95 * 2;
       const scaleX = w / unit.width,
@@ -374,9 +375,13 @@ export function createWorld(container, opts = {}) {
         err,
       );
     });
+  assetLoads.push(barricadesReady);
   // trafficLight.glb — office/tree와 같은 loadModelUnit(이름→색 매핑)을 재사용한다.
   // 목표 높이는 light.glb(가로등, 목표 2.25)의 1.3배(요구사항).
-  loadModelUnit(TRAFFICLIGHT_MODEL_URL, TRAFFICLIGHT_PART_COLOR)
+  const trafficLightsReady = loadModelUnit(
+    TRAFFICLIGHT_MODEL_URL,
+    TRAFFICLIGHT_PART_COLOR,
+  )
     .then((unit) => {
       if (unit.height < 1e-6) return;
       const sc = TRAFFICLIGHT_TARGET_HEIGHT / unit.height;
@@ -392,8 +397,14 @@ export function createWorld(container, opts = {}) {
         err,
       );
     });
+  assetLoads.push(trafficLightsReady);
   const peds = createPedestrians(scene, pedRoads, spawnBlocks);
-  buildGoalMarker(scene, waypoints);
+  assetLoads.push(buildGoalMarker(scene, waypoints));
+  // 월드가 먼저 보이면 GLB들이 하나씩 뒤늦게 붙는 과정이 그대로 노출된다.
+  // 시각 에셋 작업을 모두 기다리는 단일 Promise를 main.js에 내줘 로딩 화면을
+  // 실제 준비 상태와 맞춘다. 개별 로더는 실패를 기록하고 복구하므로 일부 에셋
+  // 오류 때문에 로딩 화면에 영구히 갇히지는 않는다.
+  const ready = Promise.all(assetLoads).then(() => undefined);
   // 안내 큐 — 회전·게이트·공사장/신호등 경고를 거리(s) 순서 하나로 합친다.
   // update()는 이 중 "아직 안 끝난 것 중 가장 가까운 것"(맨 앞) 하나만 본다.
   // 회전·경고는 판정이 없어서 도착하는 순간 그냥 resolved=true(통과)가 되고,
@@ -635,6 +646,7 @@ export function createWorld(container, opts = {}) {
   resize();
 
   return {
+    ready,
     update,
     render,
     resize,
@@ -1421,9 +1433,11 @@ function buildBuildings(scene, routeNames, waypoints, pedRoads, spawnBlocks) {
       }
     }
   }
-  buildRegularBuildingVisuals(scene, placements);
-  buildB7Visual(scene);
-  return placements;
+  const ready = Promise.all([
+    buildRegularBuildingVisuals(scene, placements),
+    buildB7Visual(scene),
+  ]);
+  return { placements, ready };
 }
 
 // ── 일반 건물(B1~B6, B8) GLB 에셋 — docs/map/참고_이미지.png, B7만 예외로
@@ -1443,7 +1457,7 @@ const B7_MODEL_URL = "./assets/map/B7.glb";
 // 시각 요소만 비동기로 얹는다(office/myCompany와 같은 패턴 — 로드가 끝나는
 // 대로 붙는다).
 function buildRegularBuildingVisuals(scene, placements) {
-  loadTexturedModelUnit(BUILDING_MAIN_URL)
+  return loadTexturedModelUnit(BUILDING_MAIN_URL)
     .then((buildingUnit) => {
       const transforms = [];
       const pillarBounds = measurePillarBounds(buildingUnit.unit);
@@ -1555,7 +1569,7 @@ function regularBuildingMatrixAtGates(source, placement) {
 // B7은 전용 T자 에셋으로만 렌더링한다. 게이트 이벤트 좌표는 buildB7과
 // computeB7GatePoints가 계속 담당하므로, 이 함수는 화면에만 영향을 준다.
 function buildB7Visual(scene) {
-  loadTexturedModelUnit(B7_MODEL_URL)
+  return loadTexturedModelUnit(B7_MODEL_URL)
     .then((b7Unit) => {
       const footprint = durationToDistance(BUILDING_DWELL_SEC);
       const longestSide = Math.max(b7Unit.width, b7Unit.depth);
@@ -1908,7 +1922,7 @@ function buildGoalMarker(scene, waypoints) {
   // myCompany.glb도 fence/barricade와 같은 패턴 — 비동기 로드라 자리(far)만 먼저
   // 정해 두고 로드되는 대로 붙인다. 입구가 결승선(플레이어가 오는 방향)을 보게
   // decorateGrass의 건물 배치와 같은 공식(atan2(dx,dz))에 "오는 방향"(-fwd)을 넣는다.
-  loadModelUnit(MYCOMPANY_MODEL_URL, MYCOMPANY_PART_COLOR)
+  return loadModelUnit(MYCOMPANY_MODEL_URL, MYCOMPANY_PART_COLOR)
     .then((unit) => {
       if (unit.height < 1e-6) return;
       const sc = MYCOMPANY_TARGET_HEIGHT / unit.height;
@@ -2036,7 +2050,7 @@ function buildCityRoads(scene) {
   logicalRoads.forEach((road, i) => {
     buildRoadStrip(scene, road, mats, junctions, i, fenceSegments);
   });
-  loadFenceUnit()
+  const fencesReady = loadFenceUnit()
     .then((unit) => {
       const transforms = [];
       for (const [p0, p1] of fenceSegments)
@@ -2049,7 +2063,8 @@ function buildCityRoads(scene) {
 
   // 잔디(도로망 바깥)를 도시처럼 꾸민다 — 건물·가로등·화단·나무. 도로 좌표 범위를
   // 그대로 넘겨 배치 경계로 쓴다(fence.glb와 별개의 비동기 로드).
-  decorateGrass(scene, xs, zs, pad);
+  const decorationsReady = decorateGrass(scene, xs, zs, pad);
+  return Promise.all([fencesReady, decorationsReady]);
 }
 
 // ── 도로 경계(일반 S + 공사장 C 공용) — fence.glb ─────────────
@@ -2283,7 +2298,7 @@ function decorateGrass(scene, xs, zs, pad) {
     }
   }
 
-  Promise.all([
+  return Promise.all([
     Promise.all(OFFICE_URLS.map((u) => loadModelUnit(u, OFFICE_PART_COLOR))),
     // light2.glb는 에셋에 색·Material이 완성돼 있어 이름별 색상 덮어쓰기를 하면 안 된다.
     loadTexturedModelUnit(LIGHT_URL),
