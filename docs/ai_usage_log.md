@@ -3042,6 +3042,7 @@ office/tree 배색(`COLOR.bldgWall`·`bldgRoof`·`bldgWin`·`treeLeaf` 등)을 �
 | `assets/map/fence3.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성·치수 제안 참고(L-055) | 자체 제작, 라이선스 문제 없음 | 없음 | "턱" 크기 시도. 현재 코드에서는 안 씀 — 이터레이션 기록으로 보존 |
 | `assets/map/tree.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성·치수 제안 참고(L-055) | 자체 제작, 라이선스 문제 없음 | 없음 | 가로수. 원본 재질에 색이 없어 코드에서 줄기/잎별로 새로 입힘 |
 | `assets/map/barricade.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성·치수 제안 참고(L-055) | 자체 제작, 라이선스 문제 없음 | 없음 | 공사장 바리게이트. 큐브 이름(검정/주황/하양) 기준으로 코드에서 색 입힘 |
+| `assets/map/barricade3.glb` | 3D 모델(Blockbench) | 직접 제작 — GPT 디자인 참고 | 자체 제작, 라이선스 문제 없음 | 없음 | `barricade.glb`를 대체하는 공사장 바리게이트 |
 | `assets/map/office1.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 사무실 건물 1종. 배경 도시 건물로 사용 |
 | `assets/map/office2.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 사무실 건물 2종. 배경 도시 건물로 사용 |
 | `assets/map/office3.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 사무실 건물 3종(간판·화분 포함). 배경 도시 건물로 사용 |
@@ -3059,6 +3060,7 @@ office/tree 배색(`COLOR.bldgWall`·`bldgRoof`·`bldgWin`·`treeLeaf` 등)을 �
 | `assets/map/gauge/timer.png` | 이미지(아이콘) | 직접 제작(L-073) | 자체 제작, 라이선스 문제 없음 | 없음 | 시간 게이지 아이콘 |
 | `assets/map/gauge/booster.png` | 이미지(아이콘) | 직접 제작(L-073) | 자체 제작, 라이선스 문제 없음 | 없음 | 부스터 게이지 아이콘 |
 | `assets/map/myCompany2.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성 참고(L-074) | 자체 제작, 라이선스 문제 없음 | 없음 | 도착 지점 회사 건물 — `myCompany.glb`를 대체(사람이 직접 교체, L-074 참고) |
+| `assets/map/myCompany5.glb` | 3D 모델(Blockbench) | 직접 제작 — GPT 디자인 참고 | 자체 제작, 라이선스 문제 없음 | 없음 | `myCompany2.glb`를 대체하는 도착 지점 회사 건물 |
 | `assets/map/trafficLight.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성 참고(L-074) | 자체 제작, 라이선스 문제 없음 | 없음 | 신호등 구역 끝 우측 펜스 앞에 설치 |
 | `assets/map/B7.glb` | 3D 모델(Blockbench) | 직접 제작 — 사용자 확인(L-080) | 자체 제작, 라이선스 문제 없음 | 없음 | B7 전용 T자 건물. GLB 내부 Material·Texture를 그대로 사용 |
 | `assets/cover/cover-keyart.png` | 이미지(정식 표지 키아트) | AI 생성 — OpenAI 내장 이미지 생성(L-075) | 외부 저작물 아님(생성물). 도구 약관 확인 필요 | 없음 | 출근길·스마트폰을 담은 무문자 스타일라이즈드 3D 이미지. 텍스트는 `src/main.js`에서 별도 렌더링 |
