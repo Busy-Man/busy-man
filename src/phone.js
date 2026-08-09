@@ -15,13 +15,15 @@ import { prepareContentSession } from "./content-session.mjs";
 // ── 8/6 밸런싱에서 이 블록만 손댄다. 짝: src/quiz.js 의 TUNING ──────────────
 // 블록 밖으로는 CSS 변수로만 나간다. 값이 코드에 흩어지면 그날 파일을 통째로 읽어야 한다.
 const TUNING = {
-  streamSec: 2.6, // 문자 간격
-  maxBubbles: 7, // 말풍선 상한. 넘으면 오래된 것부터 사라진다
-  travelPx: 436, // 숨을 때 내려가는 거리 (폰 높이 396 + 화면 밖 여유 40)
-  durAwaySec: 0.225, // 프로토타입의 고개 드는 속도 2.4rad/s 를 폰 구간 0.54rad 로 환산
-  durBackSec: 0.318, // 같은 방식, 내리는 속도 1.7rad/s. 올라올 때가 더 느린 것이 원본이다
-  blurPx: 7,
-  dimAlpha: 0.35,
+  streamSec:  2.6,     // 문자 간격
+  maxBubbles: 7,       // 말풍선 상한. 넘으면 오래된 것부터 사라진다
+  travelPx:   40,      // 숨을 때 자기 높이(100%)만큼 내려간 뒤 추가로 벗어나는 여유.
+                       // 폰 높이가 고정 396px에서 vh 비례로 바뀌어 절대 거리로는 못 정하므로
+                       // translateY(100% + 이 값)로 자기 높이에 상대적으로 계산한다
+  durAwaySec: 0.225,   // 프로토타입의 고개 드는 속도 2.4rad/s 를 폰 구간 0.54rad 로 환산
+  durBackSec: 0.318,   // 같은 방식, 내리는 속도 1.7rad/s. 올라올 때가 더 느린 것이 원본이다
+  blurPx:     7,
+  dimAlpha:   0.35
 };
 
 // rAF 는 숨은 탭에서 호출되지 않는다. 복귀 시 첫 프레임의 시각이 통째로 점프하므로
@@ -84,6 +86,10 @@ export function mountPhone(root, opts) {
   let idx = 0; // 이번 판 메시지 순회 위치. 소진되면 순환한다
   let last = performance.now();
   let raf = 0;
+  // Space 로 조작하는 "보이길 원하는 상태"와, 퀴즈가 떠 있어 강제로 숨겨야 하는 상태를
+  // 분리해서 들고 있는다. 실제 클래스는 이 둘을 합쳐 applyVisibility() 가 매 프레임 계산한다 —
+  // 안 그러면 퀴즈가 열려 있는 동안 Space 를 놓아 setVisible(true) 가 오면 폰이 도로 나타난다.
+  let desiredVisible = initialVisible;
   activeTime = 0;
   renderedAt = new Map();
   publishTimeline(true);
@@ -114,11 +120,19 @@ export function mountPhone(root, opts) {
       }
       publishTimeline();
     }
+    // 정답 유출 방지 — 퀴즈가 뜨는 동안은 desiredVisible(Space 상태)과 무관하게 강제로 숨긴다.
+    // 위 스트림 정지와 같은 state.quizOpen 을 읽으므로 새 접점을 만들지 않는다 (AGENTS.md §2).
+    applyVisibility();
     raf = requestAnimationFrame(tick);
   }
 
+  function applyVisibility() {
+    el.classList.toggle('bm-away', !desiredVisible || state.quizOpen);
+  }
+
   function setVisible(visible) {
-    el.classList.toggle("bm-away", !visible);
+    desiredVisible = visible;
+    applyVisibility();
   }
 
   function pushMessage(msg) {
@@ -268,11 +282,19 @@ function injectStyle() {
 
   const css = `
 .bm-phone{
-  position:fixed; left:50%; bottom:14px; width:292px; height:396px; margin-left:-146px;
+  /* 화면·줌 크기와 무관하게 항상 같은 비율로 보이도록 px 고정 대신 vh + aspect-ratio를 쓴다.
+     정답 유출은 이 크기와 무관하게, 퀴즈가 뜨는 동안 이 폰 자체를 숨겨서 막는다
+     (mountPhone 의 applyVisibility — state.quizOpen 을 읽는다). */
+  position:fixed; left:50%; bottom:14px; height:62vh; aspect-ratio:292/396;
+  transform:translateX(-50%);
   z-index:100;                                   /* 대역: 캔버스 0~9 / HUD 10~99 / 폰 100~199 / 모달 200~299 */
   background:#FBFCFD; border-radius:15px; overflow:hidden;
   display:flex; flex-direction:column;
-  box-shadow:0 0 0 8px #20242A, 0 -6px 22px rgba(20,24,30,.18);
+  box-shadow:0 0 0 0.9vh #20242A, 0 -6px 22px rgba(20,24,30,.18);
+  /* 글자 크기도 폰과 같이 커지고 작아지도록 em 의 기준(1em)을 여기서 vh 로 잡는다.
+     아래 폰트 크기들은 전부 이 1em 을 기준으로 한 상대값이라 이 줄 하나만 바뀌면 다 같이 바뀐다.
+     2.73vh 가 너무 크다는 피드백을 받아 10% 낮췄다(2.73 * 0.9 ≈ 2.46). */
+  font-size:2.46vh;
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans KR",sans-serif;
   will-change:transform,filter,opacity;
   transition:transform var(--bm-dur-back) linear,
@@ -280,7 +302,7 @@ function injectStyle() {
              opacity   var(--bm-dur-back) linear;
 }
 .bm-phone.bm-away{
-  transform:translateY(var(--bm-travel));
+  transform:translateX(-50%) translateY(calc(100% + var(--bm-travel)));
   filter:blur(var(--bm-blur));
   opacity:var(--bm-dim);
   transition-duration:var(--bm-dur-away);
@@ -288,7 +310,7 @@ function injectStyle() {
 }
 .bm-phone-bar{
   display:flex; justify-content:space-between; padding:12px 16px 0;
-  font:11px ui-monospace,SFMono-Regular,Menlo,monospace; color:#8A9099;
+  font:0.733em ui-monospace,SFMono-Regular,Menlo,monospace; color:#8A9099;
 }
 .bm-phone-rule{ height:1px; background:#E6E9ED; margin:9px 14px 0 }
 /* 아래로 붙인다. 말풍선은 아래에 쌓이는데 넘칠 때 잘려 나가던 쪽도 아래였다 —
@@ -301,13 +323,13 @@ function injectStyle() {
 }
 .bm-msg{
   border-radius:9px; padding:7px 12px; margin-bottom:8px;
-  font-size:15px; line-height:22px; word-break:break-all;
+  font-size:1em; line-height:1.467; word-break:break-all;
 }
 .bm-msg b{ font-weight:600 }
 .bm-person{ background:#F1F3F6; color:#4A5058 }
 .bm-notice{ background:#F4F1EC; color:#6B5F4C }
 .bm-map{
-  background:#E3F0EE; color:#1E4F4B; font-weight:600; font-size:16px;
+  background:#E3F0EE; color:#1E4F4B; font-weight:600; font-size:1.067em;
   border-left:3px solid #2F6F6B; padding-left:9px;
 }`;
 
