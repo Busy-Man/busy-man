@@ -2058,7 +2058,7 @@ function labelTexture(text) {
 // 이 함수는 그때그때 골라진 경로의 마지막 웨이포인트 좌표만 보고 세우므로
 // 도착지 두 곳 모두 별도 분기 없이 이걸로 커버된다.
 const GOAL_EXT_SEC = 0.8; // 결승선 뒤로 연장할 길이 — 초 단위(SPEED로 거리 환산)
-const MYCOMPANY_MODEL_URL = "./assets/map/myCompany2.glb";
+const MYCOMPANY_MODEL_URL = "./assets/map/myCompany5.glb";
 const MYCOMPANY_TARGET_HEIGHT = 20; // 배경 건물(5~8, decorateGrass)보다 한 단 커서 목적지로 눈에 띈다
 // myCompany.glb 노드 이름 → 팔레트 색(docs/map/맵분위기.png). office/tree 배치에
 // 쓰는 이름·색을 그대로 재사용해 도시 전체 톤을 맞춘다.
