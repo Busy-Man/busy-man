@@ -2585,7 +2585,7 @@ function decorateGrass(scene, xs, zs, pad) {
         if (buildingCount >= BUILDING_CAP) return;
         const unit = offices[Math.floor(Math.random() * offices.length)];
         if (unit.height < 1e-6) return;
-        const sc = (5 + Math.random() * 3) / unit.height;
+        const sc = (7 + Math.random() * 5) / unit.height;
         const halfDepth = (unit.depth * sc) / 2;
         const radius = (Math.max(unit.width, unit.depth) * sc) / 2;
         const a = pointAtArcLength(
