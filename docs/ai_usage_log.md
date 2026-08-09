@@ -3352,6 +3352,15 @@ office/tree 배색(`COLOR.bldgWall`·`bldgRoof`·`bldgWin`·`treeLeaf` 등)을 �
 | `assets/map/trafficLight.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성 참고(L-074) | 자체 제작, 라이선스 문제 없음 | 없음 | 신호등 구역 끝 우측 펜스 앞에 설치 |
 | `assets/map/B7.glb` | 3D 모델(Blockbench) | 직접 제작 — 사용자 확인(L-080) | 자체 제작, 라이선스 문제 없음 | 없음 | B7 전용 T자 건물. GLB 내부 Material·Texture를 그대로 사용 |
 | `assets/cover/cover-keyart.png` | 이미지(정식 표지 키아트) | AI 생성 — OpenAI 내장 이미지 생성(L-075) | 외부 저작물 아님(생성물). 도구 약관 확인 필요 | 없음 | 출근길·스마트폰을 담은 무문자 스타일라이즈드 3D 이미지. 텍스트는 `src/main.js`에서 별도 렌더링 |
+| `sounds/game_start.mp3` | 효과음 | Pixabay (개별 페이지 URL 미확보 — L-099) | Pixabay Content License로 전달받음, 개별 확인 필요 | 불필요(Pixabay 표준 약관 기준) | 시작 버튼·퀴즈 모달 진입 |
+| `sounds/correct.mp3` | 효과음 | Pixabay (개별 페이지 URL 미확보 — L-099) | Pixabay Content License로 전달받음, 개별 확인 필요 | 불필요(Pixabay 표준 약관 기준) | 퀴즈 정답 |
+| `sounds/incorrect.mp3` | 효과음 | Pixabay (개별 페이지 URL 미확보 — L-099) | Pixabay Content License로 전달받음, 개별 확인 필요 | 불필요(Pixabay 표준 약관 기준) | 퀴즈 오답 |
+| `sounds/bell.mp3` | 효과음 | Pixabay (개별 페이지 URL 미확보 — L-099) | Pixabay Content License로 전달받음, 개별 확인 필요 | 불필요(Pixabay 표준 약관 기준) | 퀴즈 카운트다운 3초 남음 |
+| `sounds/dash.mp3` | 효과음 | Pixabay (개별 페이지 URL 미확보 — L-099) | Pixabay Content License로 전달받음, 개별 확인 필요 | 불필요(Pixabay 표준 약관 기준) | 부스터 가속 시작 |
+| `sounds/people_collision.mp3` | 효과음 | Pixabay (개별 페이지 URL 미확보 — L-099) | Pixabay Content License로 전달받음, 개별 확인 필요 | 불필요(Pixabay 표준 약관 기준) | 행인 충돌 |
+| `sounds/game_over_1.mp3` | 효과음 | Pixabay (개별 페이지 URL 미확보 — L-099) | Pixabay Content License로 전달받음, 개별 확인 필요 | 불필요(Pixabay 표준 약관 기준) | 시간 초과 |
+| `sounds/game_over_2.mp3` | 효과음 | Pixabay (개별 페이지 URL 미확보 — L-099) | Pixabay Content License로 전달받음, 개별 확인 필요 | 불필요(Pixabay 표준 약관 기준) | 미사용 — game_over_1로 대체되며 코드에서 안 부름(L-099 참고) |
+| `sounds/bgm.mp3` | 배경음악 | Pixabay (개별 페이지 URL 미확보 — L-100) | Pixabay Content License로 전달받음, 개별 확인 필요 | 불필요(Pixabay 표준 약관 기준) | 접속 시점부터 무한루프 재생 |
 
 > 위 이미지는 게임에 들어가는 에셋이 아니라 **기획 단계의 참조 목업**이다. 그래도 여기 적는 것은
 > §4가 "쓰는 순간" 적으라고 정하고 있고, 제출물 4번이 AI 산출물의 출처를 요구하기 때문이다.
