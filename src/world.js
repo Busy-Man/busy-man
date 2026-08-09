@@ -143,13 +143,12 @@ const COLOR = {
   lane: 0xc9d1d9,
   gate: 0x5c6470, // 게이트 기둥·상판과 건물 상자를 전부 이 색 하나로 — "색깔을 똑같게"
   // 신호등(T) 바닥은 횡단보도 텍스처, 벽은 없앴다(도시 거리와 트이게) → 색 상수 불필요.
-  // 공사장(C) 바닥만 주황으로 구분한다(벽은 fence2.glb라 구분색 없음).
-  cFloor: 0xf5c9a0, // C 공사장 바닥 — 주황 계열
-  cFloor2: 0xf0b986,
+  // 공사장(C) 바닥도 일반 도로와 같은 색이다 — 주황을 깔면 도로가 아니라 흙바닥처럼
+  // 읽혔다. 공사장이라는 표시는 바리케이드가 이미 하고 있어 바닥까지 물들일 이유가 없다.
   ped: 0x7c848e, // 행인 몸통 — prototype 그대로
   pedHead: 0x69717b, // 행인 머리 — prototype 그대로
   goal: 0x2f6f6b, // 도착 지점 — prototype의 accent(청록)
-  crosswalk1: 0x22262b, // 신호등 바닥 횡단보도 — 진한 회색/검정
+  crosswalk1: 0x000000, // 신호등 바닥 횡단보도 — 검정(회색이면 흰 줄의 테두리가 흐려진다)
   crosswalk2: 0xf2f4f7, // 횡단보도 흰 줄
   treeTrunk: 0xa0671b, // tree.glb 줄기 — 원본 재질에 색이 없어(흰색) 코드에서 새로 입힌다
   treeLeaf: 0x84a641, // tree.glb 잎
@@ -2088,26 +2087,21 @@ function buildCityRoads(scene) {
     ),
   );
 
-  // 일반 도로(S)와 T·C 구간의 바닥·벽 재질. 구조는 전부 같고 색만 다르다.
-  // 벽(연석)은 S·C 모두 fence2.glb로 세우고 T는 벽이 없어졌다 — 이제 타입별로
-  // 다른 건 바닥 재질뿐이다.
+  // 일반 도로(S)와 T·C 구간의 바닥·벽 재질. 벽(연석)은 S·C 모두 fence2.glb로
+  // 세우고 T는 벽이 없어졌다 — 이제 바닥이 다른 건 T(횡단보도)뿐이고 C는 S와
+  // 같은 재질을 그대로 나눠 쓴다.
+  const roadFloor = new THREE.MeshBasicMaterial({
+    map: stripeTexture(COLOR.floor, COLOR.floor2),
+  });
   const mats = {
-    S: {
-      floor: new THREE.MeshBasicMaterial({
-        map: stripeTexture(COLOR.floor, COLOR.floor2),
-      }),
-    },
+    S: { floor: roadFloor },
     T: {
       // 신호등 구역 바닥은 횡단보도(검정/흰 줄무늬).
       floor: new THREE.MeshBasicMaterial({
         map: crosswalkTexture(),
       }),
     },
-    C: {
-      floor: new THREE.MeshBasicMaterial({
-        map: stripeTexture(COLOR.cFloor, COLOR.cFloor2),
-      }),
-    },
+    C: { floor: roadFloor },
     lane: new THREE.MeshBasicMaterial({
       map: dashTexture(COLOR.lane),
       transparent: true,
@@ -2690,19 +2684,23 @@ function buildRoadStrip(scene, names, mats, junctions, roadIdx, fenceSegments) {
         fenceSegments.push([p0, p1]);
     }
 
-    for (const lo of [-1.15, 1.15]) {
-      scene.add(
-        new THREE.Mesh(
-          quadGeometry(
-            [x0 + d0.x * (lo - 0.05), 0.02, z0 + d0.z * (lo - 0.05)],
-            [x0 + d0.x * (lo + 0.05), 0.02, z0 + d0.z * (lo + 0.05)],
-            [x1 + d1.x * (lo + 0.05), 0.02, z1 + d1.z * (lo + 0.05)],
-            [x1 + d1.x * (lo - 0.05), 0.02, z1 + d1.z * (lo - 0.05)],
-            vRepeat,
+    // 차선 점선은 T(신호등)에 그리지 않는다 — 횡단보도 무늬 위로 점선이 그대로
+    // 지나가 무늬가 끊겨 보였다. 벽을 뺀 것과 같은 이유로 T만 제외한다.
+    if (segType[i] !== "T") {
+      for (const lo of [-1.15, 1.15]) {
+        scene.add(
+          new THREE.Mesh(
+            quadGeometry(
+              [x0 + d0.x * (lo - 0.05), 0.02, z0 + d0.z * (lo - 0.05)],
+              [x0 + d0.x * (lo + 0.05), 0.02, z0 + d0.z * (lo + 0.05)],
+              [x1 + d1.x * (lo + 0.05), 0.02, z1 + d1.z * (lo + 0.05)],
+              [x1 + d1.x * (lo - 0.05), 0.02, z1 + d1.z * (lo - 0.05)],
+              vRepeat,
+            ),
+            mats.lane,
           ),
-          mats.lane,
-        ),
-      );
+        );
+      }
     }
   }
 }
