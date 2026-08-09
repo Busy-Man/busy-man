@@ -423,17 +423,24 @@ function injectStyle() {
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans KR",sans-serif;
   transition:background .26s linear;
 }
-/* 세로로 길어야 폰으로 읽힌다. 내용에 맞춰 높이가 줄면 카드가 되고,
-   그러면 「문자에 답장한다」가 아니라 「문제를 푼다」로 보인다.
-   9:16 근처를 잡되 vh 를 넘지 않게 한다 — 노트북 화면에서 잘리면 보기가 안 보인다. */
+/* 화면·줌 크기와 무관하게 항상 같은 비율로 보이도록 height 를 vh 로 쓴다 — 대화 폰
+   (phone.js .bm-phone)과 같은 방식이지만, 화면 차지 비율(height 값)과 카드 자신의
+   가로:세로 모양(aspect-ratio)은 폰과 각자 따로 튜닝한다(현재 폰 62vh, 이 카드 80vh —
+   같아야 할 이유가 없어서 갈렸다). 가로:세로 모양은 원래 튜닝값 그대로(320:520,
+   9:16 근처 세로형)를 유지한다. 베젤 두께(box-shadow 링)도 0.9vh 로 카드 크기에
+   비례하게 한다. 위치는 화면 중앙 — 정답 유출은 이 카드 크기가 아니라 phone.js
+   쪽에서 퀴즈가 뜨는 동안 실제 폰을 숨겨서 막는다. */
 .bm-quiz-phone{
-  /* 기존 크기: width:min(330px,86vw); height:min(620px,86vh); */
-  width:min(320px,84vw); height:min(520px,78vh);
+  height:80vh; aspect-ratio:320/520;
   display:flex; flex-direction:column;
   background:#FBFCFD; border-radius:22px; overflow:hidden;
-  box-shadow:0 0 0 8px #20242A, 0 18px 44px rgba(20,24,30,.34);
+  box-shadow:0 0 0 0.9vh #20242A, 0 18px 44px rgba(20,24,30,.34);
   will-change:transform;
   transition:transform .26s cubic-bezier(.16,.84,.44,1);
+  /* 글자 크기도 카드와 같이 커지고 작아지도록 em 의 기준(1em)을 여기서 vh 로 잡는다.
+     원래 비율(15.5/520)대로면 2.15vh인데, 그 크기로는 잘 안 보인다는 피드백을 받아
+     기준 자체를 한 단계 키웠다 — 아래 폰트 크기들은 전부 이 1em 기준 상대값이다. */
+  font-size:2.4vh;
 }
 /* 등장은 화면 바깥에서 위로. 페이드인이 아니다 —
    문자가 도착해서 폰을 들어 올리는 동작으로 읽혀야 한다 (docs/ui-spec.md §등장) */
@@ -442,7 +449,7 @@ function injectStyle() {
 
 .bm-quiz-bar{
   display:flex; justify-content:space-between; align-items:center; padding:12px 16px 0;
-  font:11px ui-monospace,SFMono-Regular,Menlo,monospace; color:#8A9099;
+  font:0.7097em ui-monospace,SFMono-Regular,Menlo,monospace; color:#8A9099;
 }
 .bm-quiz-timer{
   padding:2px 8px; border-radius:999px; background:#F6E7EB; color:#A3324A;
@@ -455,10 +462,10 @@ function injectStyle() {
 /* 수신 말풍선. phone.js 의 .bm-person 과 같은 언어여야 한 대의 폰으로 읽힌다 */
 .bm-quiz-ask{
   background:#F1F3F6; color:#2A2F36; border-radius:9px; padding:11px 13px;
-  font-size:15.5px; line-height:23px; font-weight:600; word-break:break-all;
+  font-size:1em; line-height:1.484; font-weight:600; word-break:break-all;
 }
 .bm-quiz-sender{
-  margin:0 0 5px 4px; color:#69717C; font-size:11px; font-weight:650;
+  margin:0 0 5px 4px; color:#69717C; font-size:0.7097em; font-weight:650;
 }
 .bm-quiz-compose{
   display:flex; align-items:center; gap:8px; margin:12px 0 12px;
@@ -469,17 +476,17 @@ function injectStyle() {
 }
 .bm-quiz-send{
   width:28px; height:28px; border-radius:999px; background:#2F6F6B; color:#fff;
-  display:flex; align-items:center; justify-content:center; font-size:13px;
+  display:flex; align-items:center; justify-content:center; font-size:0.8387em;
 }
 .bm-quiz-choice{
   display:flex; align-items:center; gap:10px; width:100%; text-align:left; margin-bottom:7px;
-  padding:10px 13px; font:inherit; font-size:13px; color:#2A2F36;
+  padding:10px 13px; font:inherit; font-size:0.95em; color:#2A2F36;
   background:#fff; border:1px solid #D3D8DE; border-left:3px solid #2F6F6B;
   border-radius:8px; cursor:default; pointer-events:none;
 }
 .bm-quiz-choice-number{
   flex:0 0 20px; height:20px; border-radius:50%; background:#E6F0EF; color:#2F6F6B;
-  display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700;
+  display:flex; align-items:center; justify-content:center; font-size:0.85em; font-weight:700;
 }
 .bm-quiz-choice-text{ flex:1; min-width:0; }
 .bm-quiz-choice.bm-quiz-picked{
@@ -489,7 +496,7 @@ function injectStyle() {
 .bm-quiz-choice.bm-quiz-picked:disabled{ opacity:1; }
 .bm-quiz-choice:disabled{ cursor:default; opacity:.55 }
 .bm-quiz-result{
-  margin-top:10px; font-size:13px; font-weight:640; text-align:center;
+  margin-top:10px; font-size:0.8387em; font-weight:640; text-align:center;
 }
 .bm-quiz-result.bm-ok{ color:#2F6F6B }
 .bm-quiz-result.bm-no{ color:#A3324A }`;
