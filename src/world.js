@@ -2438,7 +2438,11 @@ function decorateGrass(scene, xs, zs, pad) {
           s,
           side * (ROAD_HALF + halfDepth + 1.2),
         );
-        if (!fits(a.x, a.z, radius, radius + 1)) return;
+        // roadClear는 중심선 기준 최소 거리다. 전체 도로(ROADS) 대상으로 검사하므로
+        // 자기가 속한 도로뿐 아니라 교차로에서 만나는 다른 도로까지 반영해야 하고,
+        // 그러려면 도로 반폭(ROAD_HALF)을 더해야 한다 — 빠뜨리면 교차로 근처에서
+        // 건물이 다른 도로 쪽으로 파고든다(실제로 확인된 버그).
+        if (!fits(a.x, a.z, radius, ROAD_HALF + radius)) return;
         const clone = unit.unit.clone(true);
         clone.position.set(a.x, 0, a.z);
         clone.rotation.y = faceRotY(dirx, dirz);
