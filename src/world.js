@@ -1671,14 +1671,8 @@ function buildBuildings(scene, routeNames, waypoints, pedRoads, spawnBlocks) {
 // 게이트(기둥·보)는 더 이상 따로 붙이지 않는다 — buildingMain.glb 안에
 // Pillar·Gate_beam이 이미 포함돼 바닥부터 지붕까지 한 덩어리라, 에셋을
 // 바닥(y=0)에 그대로 놓기만 하면 게이트까지 같이 선다.
-const BUILDING_MAIN_URL = "./assets/map/buildingMain.glb";
+const BUILDING_MAIN_URL = "./assets/map/BB2.glb";
 const B7_MODEL_URL = "./assets/map/B7.glb";
-
-// buildingMain의 Z(길이)축을 상자 길이(BUILDING_DWELL_SEC × SPEED)에 정확히
-// 맞춰야 진입·진출 게이트 사이에 빈틈·겹침이 안 생긴다 — 그래서 균일 스케일의
-// 기준을 폭·높이가 아니라 길이(depth)로 잡는다. 폭·높이는 원본 GLB 비율을
-// 그대로 따라간다.
-const REGULAR_BUILDING_LEN = durationToDistance(BUILDING_DWELL_SEC);
 
 // B7을 제외한 모든 건물의 본체(게이트 포함)를 GLB로 그린다. spawnBlocks 등록
 // (판정에 필요)은 buildBuildings에서 이미 동기로 끝났으므로, 여기는 순수
@@ -1687,30 +1681,90 @@ const REGULAR_BUILDING_LEN = durationToDistance(BUILDING_DWELL_SEC);
 function buildRegularBuildingVisuals(scene, placements) {
   loadTexturedModelUnit(BUILDING_MAIN_URL)
     .then((buildingUnit) => {
-      const buildingSc = REGULAR_BUILDING_LEN / buildingUnit.depth;
-      // 폭은 depth 기준 스케일을 그대로 따르면 GLB 원본 비율에 따라 도로 폭을
-      // 넘어설 수 있다(실제로 튀어나오는 버그가 확인됨) — 폭만 따로 상한을 둬
-      // 늘어난 실제 폭이 REGULAR_BUILDING_LEN을 넘지 않게 한다. 게이트 간격에
-      // 쓰이는 depth·height 스케일은 그대로 유지한다.
-      const widthSc = Math.min(buildingSc, REGULAR_BUILDING_LEN / buildingUnit.width);
-
       for (const b of placements) {
         if (b.id === "B7") continue; // B7은 buildB7이 이미 절차적으로 그렸다
-
-        const dx = b.exit[0] - b.entry[0],
-          dz = b.exit[1] - b.entry[1];
-        const yaw = Math.atan2(dx, dz); // 로컬 +Z를 진입→진출 방향으로
-
         const building = buildingUnit.unit.clone(true);
-        building.position.set(b.chain[1][0], 0, b.chain[1][1]);
-        building.rotation.y = yaw;
-        building.scale.set(widthSc, buildingSc, buildingSc);
+        placeRegularBuildingAtGates(building, b);
         scene.add(building);
       }
     })
     .catch((err) => {
       console.error("건물 GLB 로드 실패 — 건물이 안 보인다", err);
     });
+}
+
+// BB.glb의 통로 방향은 로컬 X축이고, 네 Pillar 줄은 로컬 Z축에 놓여 있다.
+// bbox 축으로 맞추면 에셋의 장축·단축을 뒤집어 과도하게 커지고, 가로/세로 구역 중
+// 하나가 반드시 틀어진다. 게이트 판정과 동일한 좌표에 Pillar 배열 자체를 맞춘다.
+function placeRegularBuildingAtGates(building, placement) {
+  const pillars = [];
+  building.updateMatrixWorld(true);
+  building.traverse((child) => {
+    if (!child.isMesh || child.name.replace(/_\d+$/, "") !== "Pillar") return;
+    const center = new THREE.Box3()
+      .setFromObject(child)
+      .getCenter(new THREE.Vector3());
+    pillars.push({ x: center.x, z: center.z });
+  });
+  if (!pillars.length) {
+    building.position.set(placement.chain[1][0], 0, placement.chain[1][1]);
+    return;
+  }
+
+  const dx = placement.exit[0] - placement.entry[0];
+  const dz = placement.exit[1] - placement.entry[1];
+  const length = Math.hypot(dx, dz);
+  if (length < 1e-6) return;
+  const dir = { x: dx / length, z: dz / length };
+  const gatePoints = computeChainGatePoints(
+    placement.chain,
+    REGULAR_GATE_COUNT,
+  );
+  const targetLength =
+    Math.max(
+      ...gatePoints.map(
+        ([x, z]) =>
+          (x - placement.chain[1][0]) * dir.x +
+          (z - placement.chain[1][1]) * dir.z,
+      ),
+    ) -
+    Math.min(
+      ...gatePoints.map(
+        ([x, z]) =>
+          (x - placement.chain[1][0]) * dir.x +
+          (z - placement.chain[1][1]) * dir.z,
+      ),
+    );
+  const sourceMinX = Math.min(...pillars.map((pillar) => pillar.x));
+  const sourceMaxX = Math.max(...pillars.map((pillar) => pillar.x));
+  const sourceMinZ = Math.min(...pillars.map((pillar) => pillar.z));
+  const sourceMaxZ = Math.max(...pillars.map((pillar) => pillar.z));
+  const scaleX = targetLength / (sourceMaxX - sourceMinX);
+  const scaleZ =
+    (GATE_LANE_X[GATE_LANE_X.length - 1] - GATE_LANE_X[0]) /
+    (sourceMaxZ - sourceMinZ);
+  const scaleY = Math.min(scaleX, scaleZ);
+  // 같은 기둥이 분할 메시로 중복될 수 있으므로 평균 대신 양 끝의 가운데를 쓴다.
+  const sourceCenter = {
+    x: (sourceMinX + sourceMaxX) / 2,
+    z: (sourceMinZ + sourceMaxZ) / 2,
+  };
+
+  // Y축 회전에서 로컬 +X가 진행 방향, 로컬 +Z가 게이트의 가로 방향을 향하게 한다.
+  const yaw = Math.atan2(-dir.z, dir.x);
+  const offsetX =
+    Math.cos(yaw) * sourceCenter.x * scaleX +
+    Math.sin(yaw) * sourceCenter.z * scaleZ;
+  const offsetZ =
+    -Math.sin(yaw) * sourceCenter.x * scaleX +
+    Math.cos(yaw) * sourceCenter.z * scaleZ;
+  building.scale.set(scaleX, scaleY, scaleZ);
+  building.rotation.y = yaw;
+  building.position.set(
+    placement.chain[1][0] - offsetX,
+    0,
+    placement.chain[1][1] - offsetZ,
+  );
 }
 
 // B7은 전용 T자 에셋으로만 렌더링한다. 게이트 이벤트 좌표는 buildB7과
@@ -1760,9 +1814,9 @@ function alignB7Pillars(building) {
   building.updateMatrixWorld(true);
   building.traverse((child) => {
     if (!child.isMesh || child.name.replace(/_\d+$/, "") !== "Pillar") return;
-    const pillarCenter = new THREE.Box3().setFromObject(child).getCenter(
-      new THREE.Vector3(),
-    );
+    const pillarCenter = new THREE.Box3()
+      .setFromObject(child)
+      .getCenter(new THREE.Vector3());
     sourcePillars.push({ x: pillarCenter.x, z: pillarCenter.z });
   });
   if (!sourcePillars.length) return { x: center[0], z: center[1] };
@@ -1779,13 +1833,18 @@ function alignB7Pillars(building) {
         if (
           targetPillars.some(
             (gatePillar) =>
-              Math.hypot(pillar.x + x - gatePillar.x, pillar.z + z - gatePillar.z) <=
-              tolerance,
+              Math.hypot(
+                pillar.x + x - gatePillar.x,
+                pillar.z + z - gatePillar.z,
+              ) <= tolerance,
           )
         )
           matches++;
       const distance = Math.hypot(x - center[0], z - center[1]);
-      if (matches > best.matches || (matches === best.matches && distance < best.distance))
+      if (
+        matches > best.matches ||
+        (matches === best.matches && distance < best.distance)
+      )
         best = { x, z, matches, distance };
     }
   }
