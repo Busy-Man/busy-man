@@ -145,8 +145,10 @@ async function startGame() {
   // 좌상단에 [시간][부스터]를 같은 줄에 가로로 둔다(요구사항: 타임→부스터 순, 둘 다 왼쪽,
   // 일직선). 부딪힘 횟수는 상시 HUD에서 빼고 결과 모달에서만 보여준다(요구사항).
   const topLeft = document.createElement("div");
+  // 화면·줌 크기와 무관하게 항상 같은 비율로 보이도록 px 대신 vh를 쓴다
+  // (phone.js .bm-phone 과 같은 방식 — 기준 900px 뷰포트에서 기존 px 값과 같아지도록 환산: px/9).
   topLeft.style.cssText =
-    "position:fixed; top:18px; left:16px; z-index:10; display:flex; align-items:center; gap:15px;";
+    "position:fixed; top:2vh; left:1.8vh; z-index:10; display:flex; align-items:center; gap:1.7vh;";
   topLeft.append(timeBar.el, boostBar.el);
   document.body.append(topLeft, result.el, restartConfirm.el);
 
@@ -195,15 +197,17 @@ function formatTime(sec) {
 // ── UI 빌더 ────────────────────────────────────────
 // 게이지 바 공통 뼈대 — 아이콘이 막대 왼쪽 끝에 반쯤 겹쳐 얹힌 최초 모양 그대로다
 // (흰 배경 캡슐로 감싸는 시도는 되돌렸다). 막대 굵기만 20px → 25px로 살짝 키웠다.
-const GAUGE_ICON_SIZE = 34;
-const GAUGE_ICON_OVERLAP = 14;
+// 화면·줌 크기와 무관하게 항상 같은 비율로 보이도록 px 대신 vh를 쓴다
+// (기준 900px 뷰포트에서 기존 px 값과 같아지도록 환산: px/9).
+const GAUGE_ICON_SIZE_VH = 3.8;    // 34px
+const GAUGE_ICON_OVERLAP_VH = 1.6; // 14px
 
 function makeGaugeWrap() {
   const wrap = document.createElement("div");
   wrap.style.cssText = "flex:0 0 auto; display:flex; align-items:center;";
   const bar = document.createElement("div");
   bar.style.cssText = `
-    flex:0 0 auto; width:min(320px,66vw); height:22px; border-radius:999px;
+    flex:0 0 auto; width:24vw; height:2.5vh; border-radius:999px;
     background:rgba(27,29,33,0.55); overflow:hidden;
     box-shadow:inset 0 0 0 1px rgba(255,255,255,0.3);
   `;
@@ -227,8 +231,8 @@ function makeTimeBar() {
   icon.src = "./assets/map/gauge/timer.png";
   icon.alt = "";
   icon.style.cssText = `
-    width:${GAUGE_ICON_SIZE}px; height:${GAUGE_ICON_SIZE}px; object-fit:contain;
-    z-index:2; margin-right:-${GAUGE_ICON_OVERLAP}px;
+    width:${GAUGE_ICON_SIZE_VH}vh; height:${GAUGE_ICON_SIZE_VH}vh; object-fit:contain;
+    z-index:2; margin-right:-${GAUGE_ICON_OVERLAP_VH}vh;
     filter:drop-shadow(0 0 3px rgba(255,196,0,.55));
   `;
   wrap.append(icon, bar);
@@ -253,11 +257,11 @@ function makeBoostBar() {
   // 맞추려면 원형 배지를 직접 씌워야 한다.
   const badge = document.createElement("div");
   badge.style.cssText = `
-    width:${GAUGE_ICON_SIZE}px; height:${GAUGE_ICON_SIZE}px; border-radius:50%;
+    width:${GAUGE_ICON_SIZE_VH}vh; height:${GAUGE_ICON_SIZE_VH}vh; border-radius:50%;
     flex:0 0 auto; background:#1B1D21;
     box-shadow:0 0 0 2px rgba(255,255,255,0.18) inset;
     display:flex; align-items:center; justify-content:center;
-    z-index:2; margin-right:-${GAUGE_ICON_OVERLAP}px;
+    z-index:2; margin-right:-${GAUGE_ICON_OVERLAP_VH}vh;
   `;
   const icon = document.createElement("img");
   icon.src = "./assets/map/gauge/booster.png";
