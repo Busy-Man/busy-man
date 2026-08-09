@@ -143,11 +143,10 @@ const COLOR = {
   lane: 0xc9d1d9,
   gate: 0x5c6470, // 게이트 기둥·상판과 건물 상자를 전부 이 색 하나로 — "색깔을 똑같게"
   // 신호등(T) 바닥은 횡단보도 텍스처, 벽은 없앴다(도시 거리와 트이게) → 색 상수 불필요.
-  // 공사장(C) 바닥만 주황으로 구분한다(벽은 fence2.glb라 구분색 없음).
-  cFloor: 0xf5c9a0, // C 공사장 바닥 — 주황 계열
-  cFloor2: 0xf0b986,
+  // 공사장(C) 바닥도 일반 도로와 같은 색이다 — 주황을 깔면 도로가 아니라 흙바닥처럼
+  // 읽혔다. 공사장이라는 표시는 바리케이드가 이미 하고 있어 바닥까지 물들일 이유가 없다.
   goal: 0x2f6f6b, // 도착 지점 — prototype의 accent(청록)
-  crosswalk1: 0x22262b, // 신호등 바닥 횡단보도 — 진한 회색/검정
+  crosswalk1: 0x000000, // 신호등 바닥 횡단보도 — 검정(회색이면 흰 줄의 테두리가 흐려진다)
   crosswalk2: 0xf2f4f7, // 횡단보도 흰 줄
   treeTrunk: 0xa0671b, // tree.glb 줄기 — 원본 재질에 색이 없어(흰색) 코드에서 새로 입힌다
   treeLeaf: 0x84a641, // tree.glb 잎
@@ -1604,8 +1603,7 @@ function buildingPlacement(id, center, neighborA, neighborB) {
   const entry = [center[0] - dirIn.x * half, center[1] - dirIn.z * half];
   const exit = [center[0] + dirOut.x * half, center[1] + dirOut.z * half];
   const chain = [entry, center, exit];
-  const dirs = offsetDirs(chain); // [진입 게이트용, 꺾이는 중심용(마이터), 진출 게이트용]
-  return { id, chain, dirs, entry, exit };
+  return { id, chain, entry, exit };
 }
 
 // B1~B6, B8은 도로 그래프에서 이웃이 고정이라 경로와 무관하게 자리를 잡을 수
@@ -1632,36 +1630,96 @@ function buildBuildings(scene, routeNames, waypoints, pedRoads, spawnBlocks) {
   });
   const placements = computeBuildings(routeNames, waypoints);
   for (const b of placements) {
-    const labelMat = new THREE.MeshBasicMaterial({
-      map: labelTexture(b.id),
-      side: THREE.DoubleSide,
-    });
     if (b.id === "B7") {
       // B7은 T4·J3·C3 세 방향으로 뻗은 'ㅗ'(T자) 건물이다. 두 갈래만 지나가도
       // 천장·벽은 세 갈래 전부를 덮어야 형태가 산다 → 세 갈래를 다 세운다.
+      const labelMat = new THREE.MeshBasicMaterial({
+        map: labelTexture(b.id),
+        side: THREE.DoubleSide,
+      });
       buildB7(scene, gateMat, labelMat, pedRoads, spawnBlocks);
     } else {
       // B7 이외는 도수 2라 이웃 둘과 함께 도로 하나로 합쳐져 있다(findPedRoad
-      // 주석 참고) — id만으로 그 도로를 특정할 수 있다.
+      // 주석 참고) — id만으로 그 도로를 특정할 수 있다. 건물 시각 요소(게이트
+      // 포함)는 buildRegularBuildingVisuals가 GLB 하나로 비동기로 그린다 —
+      // 여기서는 로드를 기다리지 않아도 되는 행인 스폰 금지 구간만 등록한다.
       const road = findPedRoad(pedRoads, b.id);
-      addGatesAlongChain(
-        scene,
-        gateMat,
+      for (const [gx, gz] of computeChainGatePoints(
         b.chain,
         REGULAR_GATE_COUNT,
-        road,
-        spawnBlocks,
-      );
-      addBuildingBox(scene, gateMat, labelMat, b.chain, b.dirs);
+      )) {
+        if (road)
+          addSpawnBlock(
+            spawnBlocks,
+            road,
+            nearestArcLength(road.segs, gx, gz),
+            GATE_CLEAR,
+          );
+      }
     }
   }
+  buildRegularBuildingVisuals(scene, placements);
   return placements;
+}
+
+// ── 일반 건물(B1~B6, B8) GLB 에셋 — docs/map/참고_이미지.png, B7만 예외로
+// 기존 절차적 상자·게이트(buildB7)를 그대로 쓴다(세 갈래로 꺾여 고정 길이
+// 모델 하나로 못 그린다). loadTexturedModelUnit으로 한 번만 로드해
+// clone(true)로 재사용한다(office/tree와 같은 로드-캐시 패턴이되, Material은
+// 안 건드린다 — 아래 loadTexturedModelUnit 주석 참고).
+//
+// 게이트(기둥·보)는 더 이상 따로 붙이지 않는다 — buildingMain.glb 안에
+// Pillar·Gate_beam이 이미 포함돼 바닥부터 지붕까지 한 덩어리라, 에셋을
+// 바닥(y=0)에 그대로 놓기만 하면 게이트까지 같이 선다.
+const BUILDING_MAIN_URL = "./assets/map/buildingMain.glb";
+
+// buildingMain의 Z(길이)축을 상자 길이(BUILDING_DWELL_SEC × SPEED)에 정확히
+// 맞춰야 진입·진출 게이트 사이에 빈틈·겹침이 안 생긴다 — 그래서 균일 스케일의
+// 기준을 폭·높이가 아니라 길이(depth)로 잡는다. 폭·높이는 원본 GLB 비율을
+// 그대로 따라간다.
+const REGULAR_BUILDING_LEN = durationToDistance(BUILDING_DWELL_SEC);
+
+// B7을 제외한 모든 건물의 본체(게이트 포함)를 GLB로 그린다. spawnBlocks 등록
+// (판정에 필요)은 buildBuildings에서 이미 동기로 끝났으므로, 여기는 순수
+// 시각 요소만 비동기로 얹는다(office/myCompany와 같은 패턴 — 로드가 끝나는
+// 대로 붙는다).
+function buildRegularBuildingVisuals(scene, placements) {
+  loadTexturedModelUnit(BUILDING_MAIN_URL)
+    .then((buildingUnit) => {
+      const buildingSc = REGULAR_BUILDING_LEN / buildingUnit.depth;
+      // 폭은 depth 기준 스케일을 그대로 따르면 GLB 원본 비율에 따라 도로 폭을
+      // 넘어설 수 있다(실제로 튀어나오는 버그가 확인됨) — 폭만 따로 상한을 둬
+      // 늘어난 실제 폭이 REGULAR_BUILDING_LEN을 넘지 않게 한다. 게이트 간격에
+      // 쓰이는 depth·height 스케일은 그대로 유지한다.
+      const widthSc = Math.min(buildingSc, REGULAR_BUILDING_LEN / buildingUnit.width);
+
+      for (const b of placements) {
+        if (b.id === "B7") continue; // B7은 buildB7이 이미 절차적으로 그렸다
+
+        const dx = b.exit[0] - b.entry[0],
+          dz = b.exit[1] - b.entry[1];
+        const yaw = Math.atan2(dx, dz); // 로컬 +Z를 진입→진출 방향으로
+
+        const building = buildingUnit.unit.clone(true);
+        building.position.set(b.chain[1][0], 0, b.chain[1][1]);
+        building.rotation.y = yaw;
+        building.scale.set(widthSc, buildingSc, buildingSc);
+        scene.add(building);
+      }
+    })
+    .catch((err) => {
+      console.error("건물 GLB 로드 실패 — 건물이 안 보인다", err);
+    });
 }
 
 // 폴리라인 체인(진입→중심→진출)을 따라 게이트 count개의 좌표를 고르게 계산한다.
 // 양 끝을 포함하므로 count=2면 진입·진출만, 3이면 가운데에 하나 더 생긴다.
-// 렌더링(addGatesAlongChain)과 판정(computeGateEvents)이 같은 자리를 보도록
-// 이 함수 하나로 통일한다 — 따로 계산하면 둘이 조금씩 어긋날 수 있다.
+// 행인 스폰 금지 구간 등록(buildBuildings)과 문 판정(computeGateEvents)이 같은
+// 자리를 보도록 이 함수 하나로 통일한다 — 따로 계산하면 둘이 조금씩 어긋날 수
+// 있다. 일반 건물의 시각적 게이트는 이제 buildingMain.glb 안에 이미 고정된
+// 형태로 들어 있어(§buildRegularBuildingVisuals) 이 좌표를 렌더링에 쓰지
+// 않는다 — 화면상 문 위치와 판정 지점이 정확히 겹친다는 보장은 없다(B7은
+// 예외 — buildB7이 여전히 같은 좌표로 절차적 게이트를 세운다).
 function computeChainGatePoints(chain, count) {
   const segLens = [];
   let total = 0;
@@ -1688,47 +1746,6 @@ function computeChainGatePoints(chain, count) {
     points.push([x0 + (x1 - x0) * t, z0 + (z1 - z0) * t]);
   }
   return points;
-}
-
-// 각 게이트의 수직 방향은 그 지점이 놓인 선분의 수직이다(문은 얇아서 마이터가
-// 필요 없다). road가 주어지면 게이트 세계 좌표를 그 도로의 s로 바꿔
-// spawnBlocks에 등록한다.
-function addGatesAlongChain(scene, mat, chain, count, road, spawnBlocks) {
-  for (const [gx, gz] of computeChainGatePoints(chain, count)) {
-    const perp = perpVec(nearestChainHeading(chain, gx, gz));
-    addGate(scene, mat, [gx, gz], perp);
-    if (road)
-      addSpawnBlock(
-        spawnBlocks,
-        road,
-        nearestArcLength(road.segs, gx, gz),
-        GATE_CLEAR,
-      );
-  }
-}
-
-// 체인 위의 한 점(computeChainGatePoints가 준 점) 근처 선분의 진행 방향을 다시
-// 구한다 — addGate의 perp(문 방향)를 위해서만 쓴다. 체인이 짧아(2~3점) 선형
-// 탐색으로 충분하다.
-function nearestChainHeading(chain, x, z) {
-  let best = Infinity,
-    heading = 0;
-  for (let i = 0; i < chain.length - 1; i++) {
-    const [x0, z0] = chain[i],
-      [x1, z1] = chain[i + 1];
-    const dx = x1 - x0,
-      dz = z1 - z0;
-    const l2 = dx * dx + dz * dz;
-    const t = l2 > 0 ? clamp(((x - x0) * dx + (z - z0) * dz) / l2, 0, 1) : 0;
-    const cx = x0 + dx * t,
-      cz = z0 + dz * t;
-    const d = Math.hypot(x - cx, z - cz);
-    if (d < best) {
-      best = d;
-      heading = Math.atan2(dz, dx);
-    }
-  }
-  return heading;
 }
 
 // B7 전용 — 세 갈래(T4/J3/C3)를 각각 center에서 tip까지 독립된 통로로 세운다.
@@ -1869,51 +1886,6 @@ function addGate(scene, mat, [gx, gz], perp) {
   );
 }
 
-// 게이트 위(y=CEIL)부터 얹는 상자 — 사방(양옆 + 앞 + 뒤)을 다 막고 지붕까지
-// 덮는다. 진입~중심, 중심~진출 두 구간으로 나눠서 도로 이음매와 같은 마이터
-// 처리를 하기 때문에, 꺾이는 건물(B7 등)도 상자가 그 자리에서 같이 꺾인다.
-// 앞뒤 면에는 건물 번호를 큼직하게 붙인다.
-function addBuildingBox(scene, wallMat, labelMat, chain, dirs) {
-  const yb = CEIL,
-    yt = CEIL + BUILDING_H;
-  for (let i = 0; i < chain.length - 1; i++) {
-    const [x0, z0] = chain[i],
-      [x1, z1] = chain[i + 1];
-    const d0 = dirs[i],
-      d1 = dirs[i + 1];
-    for (const side of [-1, 1]) {
-      scene.add(
-        new THREE.Mesh(
-          quadGeometry(
-            [x0 + d0.x * ROAD_HALF * side, yb, z0 + d0.z * ROAD_HALF * side],
-            [x0 + d0.x * ROAD_HALF * side, yt, z0 + d0.z * ROAD_HALF * side],
-            [x1 + d1.x * ROAD_HALF * side, yt, z1 + d1.z * ROAD_HALF * side],
-            [x1 + d1.x * ROAD_HALF * side, yb, z1 + d1.z * ROAD_HALF * side],
-          ),
-          wallMat,
-        ),
-      );
-    }
-    scene.add(
-      new THREE.Mesh(
-        quadGeometry(
-          [x0 - d0.x * ROAD_HALF, yt, z0 - d0.z * ROAD_HALF],
-          [x0 + d0.x * ROAD_HALF, yt, z0 + d0.z * ROAD_HALF],
-          [x1 + d1.x * ROAD_HALF, yt, z1 + d1.z * ROAD_HALF],
-          [x1 - d1.x * ROAD_HALF, yt, z1 - d1.z * ROAD_HALF],
-        ),
-        wallMat,
-      ),
-    );
-  }
-  // 앞(진입)·뒤(진출) 마감벽 — "상자 사방이 막혀있어야" 해서 추가. 게이트 문(y<CEIL)
-  // 보다 위쪽이라 실제 통행로는 안 막는다. 번호판을 여기 붙인다.
-  const [ex, ez] = chain[0],
-    [xx, xz] = chain[chain.length - 1];
-  addEndWall(scene, labelMat, [ex, ez], dirs[0], yb, yt);
-  addEndWall(scene, labelMat, [xx, xz], dirs[dirs.length - 1], yb, yt);
-}
-
 function addEndWall(scene, mat, [gx, gz], perp, yb, yt) {
   scene.add(
     new THREE.Mesh(
@@ -2042,9 +2014,11 @@ function buildGoalMarker(scene, waypoints) {
 // 같은 건물이라도 진입·중간·진출 문이 서로 다를 수 있다(요구사항).
 //
 // 판정 지점은 진입 게이트 하나가 아니라 그 건물에 실제로 서 있는 게이트
-// 전부다(진입·중간·진출) — addGatesAlongChain/buildB7이 렌더링에 쓰는 것과
-// 같은 좌표 계산(computeChainGatePoints/computeB7GatePoints)을 그대로 써서,
-// 화면에 보이는 문과 판정 지점이 어긋나지 않는다.
+// 전부다(진입·중간·진출) — buildBuildings의 spawnBlock 등록과 같은 좌표 계산
+// (computeChainGatePoints/computeB7GatePoints)을 그대로 써서 둘이 어긋나지
+// 않는다. B7은 buildB7이 이 좌표로 실제 게이트도 세우므로 화면과도 일치하지만,
+// 일반 건물은 게이트가 buildingMain.glb 안에 고정 형태로 들어 있어 화면상
+// 문 위치와 정확히 겹친다는 보장은 없다(§computeChainGatePoints).
 function computeGateEvents(placements, routeNames, segments) {
   const events = [];
   for (const b of placements) {
@@ -2107,26 +2081,21 @@ function buildCityRoads(scene) {
     ),
   );
 
-  // 일반 도로(S)와 T·C 구간의 바닥·벽 재질. 구조는 전부 같고 색만 다르다.
-  // 벽(연석)은 S·C 모두 fence2.glb로 세우고 T는 벽이 없어졌다 — 이제 타입별로
-  // 다른 건 바닥 재질뿐이다.
+  // 일반 도로(S)와 T·C 구간의 바닥·벽 재질. 벽(연석)은 S·C 모두 fence2.glb로
+  // 세우고 T는 벽이 없어졌다 — 이제 바닥이 다른 건 T(횡단보도)뿐이고 C는 S와
+  // 같은 재질을 그대로 나눠 쓴다.
+  const roadFloor = new THREE.MeshBasicMaterial({
+    map: stripeTexture(COLOR.floor, COLOR.floor2),
+  });
   const mats = {
-    S: {
-      floor: new THREE.MeshBasicMaterial({
-        map: stripeTexture(COLOR.floor, COLOR.floor2),
-      }),
-    },
+    S: { floor: roadFloor },
     T: {
       // 신호등 구역 바닥은 횡단보도(검정/흰 줄무늬).
       floor: new THREE.MeshBasicMaterial({
         map: crosswalkTexture(),
       }),
     },
-    C: {
-      floor: new THREE.MeshBasicMaterial({
-        map: stripeTexture(COLOR.cFloor, COLOR.cFloor2),
-      }),
-    },
+    C: { floor: roadFloor },
     lane: new THREE.MeshBasicMaterial({
       map: dashTexture(COLOR.lane),
       transparent: true,
@@ -2314,6 +2283,41 @@ function loadModelUnit(url, partColor) {
               side: THREE.DoubleSide,
             });
           });
+          const box = new THREE.Box3().setFromObject(raw);
+          raw.position.set(
+            -(box.min.x + box.max.x) / 2,
+            -box.min.y,
+            -(box.min.z + box.max.z) / 2,
+          );
+          const unit = new THREE.Group();
+          unit.add(raw);
+          resolve({
+            unit,
+            width: box.max.x - box.min.x,
+            height: box.max.y - box.min.y,
+            depth: box.max.z - box.min.z,
+          });
+        },
+        undefined,
+        reject,
+      );
+    });
+  }
+  return modelUnitCache[url];
+}
+
+// Blockbench에서 색상·텍스처를 직접 입혀 export한 에셋 전용 로더 — GLB 안에
+// 이미 완성된 Material·Texture가 들어 있으므로 loadModelUnit처럼 이름을 보고
+// MeshStandardMaterial로 덮어쓰지 않는다(덮어쓰면 텍스처가 통째로 날아간다).
+// bbox 정규화(바닥 anchor·XZ 중심)만 loadModelUnit과 동일하게 해 준다 —
+// 새로 추가하는 에셋은 이쪽을 쓴다.
+function loadTexturedModelUnit(url) {
+  if (!modelUnitCache[url]) {
+    modelUnitCache[url] = new Promise((resolve, reject) => {
+      new GLTFLoader().load(
+        url,
+        (gltf) => {
+          const raw = gltf.scene;
           const box = new THREE.Box3().setFromObject(raw);
           raw.position.set(
             -(box.min.x + box.max.x) / 2,
@@ -2623,8 +2627,17 @@ function expandZones(names, waypoints) {
     } else if (zB && !zA) {
       pts.push([B[0] - (dx / L) * h, B[1] - (dz / L) * h]);
       segType.push("S");
-      pts.push(B);
-      segType.push(zB); // B(=T/C 노드) 쪽 절반만 색칠
+      // 존 시작점만 넣고 노드 자리(B)에서는 점을 끊지 않는다. 끊으면 존 하나가
+      // 구간 두 개로 갈라지는데, buildRoadStrip은 구간마다 무늬를 통째로 한 번씩
+      // (vRepeat=1) 그리므로 두 반쪽이 만나는 존 정중앙에서 앞 무늬의 끝 검정
+      // 칸과 뒤 무늬의 첫 검정 칸이 맞붙어 검정이 두 겹이 된다 — "횡단보도
+      // 가운데 간격만 넓다"의 정체다. 다음 회차가 B+h를 이어 붙여 존 전체를
+      // 한 구간으로 닫는다.
+      if (j === waypoints.length - 2) {
+        // 길이 존 노드에서 끝나면 이어 붙일 회차가 없다 — 반쪽으로 닫는다.
+        pts.push(B);
+        segType.push(zB);
+      }
     } else {
       pts.push(B);
       segType.push("S");
@@ -2709,19 +2722,23 @@ function buildRoadStrip(scene, names, mats, junctions, roadIdx, fenceSegments) {
         fenceSegments.push([p0, p1]);
     }
 
-    for (const lo of [-1.15, 1.15]) {
-      scene.add(
-        new THREE.Mesh(
-          quadGeometry(
-            [x0 + d0.x * (lo - 0.05), 0.02, z0 + d0.z * (lo - 0.05)],
-            [x0 + d0.x * (lo + 0.05), 0.02, z0 + d0.z * (lo + 0.05)],
-            [x1 + d1.x * (lo + 0.05), 0.02, z1 + d1.z * (lo + 0.05)],
-            [x1 + d1.x * (lo - 0.05), 0.02, z1 + d1.z * (lo - 0.05)],
-            vRepeat,
+    // 차선 점선은 T(신호등)에 그리지 않는다 — 횡단보도 무늬 위로 점선이 그대로
+    // 지나가 무늬가 끊겨 보였다. 벽을 뺀 것과 같은 이유로 T만 제외한다.
+    if (segType[i] !== "T") {
+      for (const lo of [-1.15, 1.15]) {
+        scene.add(
+          new THREE.Mesh(
+            quadGeometry(
+              [x0 + d0.x * (lo - 0.05), 0.02, z0 + d0.z * (lo - 0.05)],
+              [x0 + d0.x * (lo + 0.05), 0.02, z0 + d0.z * (lo + 0.05)],
+              [x1 + d1.x * (lo + 0.05), 0.02, z1 + d1.z * (lo + 0.05)],
+              [x1 + d1.x * (lo - 0.05), 0.02, z1 + d1.z * (lo - 0.05)],
+              vRepeat,
+            ),
+            mats.lane,
           ),
-          mats.lane,
-        ),
-      );
+        );
+      }
     }
   }
 }
@@ -2763,20 +2780,25 @@ function stripeTexture(colorA, colorB) {
 // 횡단보도 — 진행방향(세로 v)으로 굵은 검정/흰 줄이 번갈아 나오게 세로로 2칸.
 // 바닥 UV는 v가 진행방향이라, 세로 2픽셀이 도로를 가로지르는 줄무늬가 된다.
 // 신호등 구역 바닥 — docs/map/image.png 참고: 검정 바탕에 흰 가로줄 4개가 같은
-// 간격으로 늘어선 사다리꼴 모양. 1×9칸 중 홀수 칸(1·3·5·7)만 흰색으로 채우면
+// 간격으로 늘어선 사다리꼴 모양. 9행 중 홀수 행(1·3·5·7)만 흰색으로 채우면
 // 위아래 여백까지 검정 다섯 칸·흰색 네 칸이 전부 같은 두께가 되어 그 모양이 된다.
 // buildRoadStrip이 T 구간엔 vRepeat=1을 고정으로 넘긴다 — 길이에 따라 반복되던
 // 예전 줄무늬(2×1)와 달리 이 무늬는 구간 길이에 맞춰 한 번만 늘어난다.
+// 폭 방향(u)으로도 칸을 나눠 양 끝 열을 검정으로 남긴다 — 흰 줄이 도로 가장자리에
+// 그대로 닿아 끝나면 횡단보도가 노면에서 잘려 나간 것처럼 보인다. 18칸 중 한 칸이면
+// 도로 폭(ROAD_HALF*2=7) 기준 0.4 남짓이라 흰 줄을 잡아먹지 않는다.
+// magFilter가 NearestFilter라 칸 경계가 뭉개지지 않는다.
 function crosswalkTexture() {
   const rows = 9;
+  const cols = 18;
   const cnv = document.createElement("canvas");
-  cnv.width = 1;
+  cnv.width = cols;
   cnv.height = rows;
   const ctx = cnv.getContext("2d");
   ctx.fillStyle = hexColor(COLOR.crosswalk1);
-  ctx.fillRect(0, 0, 1, rows);
+  ctx.fillRect(0, 0, cols, rows);
   ctx.fillStyle = hexColor(COLOR.crosswalk2);
-  for (let r = 1; r < rows; r += 2) ctx.fillRect(0, r, 1, 1);
+  for (let r = 1; r < rows; r += 2) ctx.fillRect(1, r, cols - 2, 1);
   return finishTexture(cnv);
 }
 
