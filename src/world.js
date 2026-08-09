@@ -12,7 +12,7 @@
 //
 // docs/aaa.jpg 노드 좌표(N)와 도로 연결(ROADS)은 이전 버전 그대로다 — 도로망 전체는
 // 지도 맥락으로 화면에 다 그리지만("선택 안 된 길도 UI에 나와야 한다"), 실제로
-// 걸을 수 있는(충돌·갈림길 판정이 붙는) 건 docs/맵 시간 배분.md의 유효 경로 7개 중
+// 걸을 수 있는(충돌·갈림길 판정이 붙는) 건 docs/맵 시간 배분.md의 유효 경로 9개 중
 // 시작할 때 무작위로 고른 하나뿐이다. 갈림길에서는 화면 위 토스트로 "이 방향으로
 // 꺾인다"만, 건물 게이트 앞에서는 "이 문으로 들어간다"만 미리 알려준다 — 알려만
 // 주지 실제로 대신 해주지는 않는다. 다른 문(게이트)·다른 길은 실제로 쓰는 것과
@@ -298,7 +298,11 @@ export function createWorld(container, opts = {}) {
   canvas.style.cssText = "display:block;width:100%;height:100%";
   container.appendChild(canvas);
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    powerPreference: "high-performance",
+  });
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(COLOR.bg);
@@ -1441,12 +1445,13 @@ const B7_MODEL_URL = "./assets/map/B7.glb";
 function buildRegularBuildingVisuals(scene, placements) {
   loadTexturedModelUnit(BUILDING_MAIN_URL)
     .then((buildingUnit) => {
+      const transforms = [];
+      const pillarBounds = measurePillarBounds(buildingUnit.unit);
       for (const b of placements) {
         if (b.id === "B7") continue; // B7은 buildB7이 이미 절차적으로 그렸다
-        const building = buildingUnit.unit.clone(true);
-        placeRegularBuildingAtGates(building, b);
-        scene.add(building);
+        transforms.push(regularBuildingMatrixAtGates(pillarBounds, b));
       }
+      addInstancedCopies(scene, buildingUnit.unit, transforms);
     })
     .catch((err) => {
       console.error("건물 GLB 로드 실패 — 건물이 안 보인다", err);
@@ -1456,7 +1461,7 @@ function buildRegularBuildingVisuals(scene, placements) {
 // BB.glb의 통로 방향은 로컬 X축이고, 네 Pillar 줄은 로컬 Z축에 놓여 있다.
 // bbox 축으로 맞추면 에셋의 장축·단축을 뒤집어 과도하게 커지고, 가로/세로 구역 중
 // 하나가 반드시 틀어진다. 게이트 판정과 동일한 좌표에 Pillar 배열 자체를 맞춘다.
-function placeRegularBuildingAtGates(building, placement) {
+function measurePillarBounds(building) {
   const pillars = [];
   building.updateMatrixWorld(true);
   building.traverse((child) => {
@@ -1466,15 +1471,38 @@ function placeRegularBuildingAtGates(building, placement) {
       .getCenter(new THREE.Vector3());
     pillars.push({ x: center.x, z: center.z });
   });
-  if (!pillars.length) {
-    building.position.set(placement.chain[1][0], 0, placement.chain[1][1]);
-    return;
-  }
+  if (!pillars.length) return null;
+  return {
+    minX: Math.min(...pillars.map((pillar) => pillar.x)),
+    maxX: Math.max(...pillars.map((pillar) => pillar.x)),
+    minZ: Math.min(...pillars.map((pillar) => pillar.z)),
+    maxZ: Math.max(...pillars.map((pillar) => pillar.z)),
+  };
+}
+
+function regularBuildingMatrixAtGates(source, placement) {
+  if (!source)
+    return makeInstanceMatrix(
+      placement.chain[1][0],
+      placement.chain[1][1],
+      0,
+      1,
+      1,
+      1,
+    );
 
   const dx = placement.exit[0] - placement.entry[0];
   const dz = placement.exit[1] - placement.entry[1];
   const length = Math.hypot(dx, dz);
-  if (length < 1e-6) return;
+  if (length < 1e-6)
+    return makeInstanceMatrix(
+      placement.chain[1][0],
+      placement.chain[1][1],
+      0,
+      1,
+      1,
+      1,
+    );
   const dir = { x: dx / length, z: dz / length };
   const gatePoints = computeChainGatePoints(
     placement.chain,
@@ -1495,19 +1523,15 @@ function placeRegularBuildingAtGates(building, placement) {
           (z - placement.chain[1][1]) * dir.z,
       ),
     );
-  const sourceMinX = Math.min(...pillars.map((pillar) => pillar.x));
-  const sourceMaxX = Math.max(...pillars.map((pillar) => pillar.x));
-  const sourceMinZ = Math.min(...pillars.map((pillar) => pillar.z));
-  const sourceMaxZ = Math.max(...pillars.map((pillar) => pillar.z));
-  const scaleX = targetLength / (sourceMaxX - sourceMinX);
+  const scaleX = targetLength / (source.maxX - source.minX);
   const scaleZ =
     (GATE_LANE_X[GATE_LANE_X.length - 1] - GATE_LANE_X[0]) /
-    (sourceMaxZ - sourceMinZ);
+    (source.maxZ - source.minZ);
   const scaleY = Math.min(scaleX, scaleZ);
   // 같은 기둥이 분할 메시로 중복될 수 있으므로 평균 대신 양 끝의 가운데를 쓴다.
   const sourceCenter = {
-    x: (sourceMinX + sourceMaxX) / 2,
-    z: (sourceMinZ + sourceMaxZ) / 2,
+    x: (source.minX + source.maxX) / 2,
+    z: (source.minZ + source.maxZ) / 2,
   };
 
   // Y축 회전에서 로컬 +X가 진행 방향, 로컬 +Z가 게이트의 가로 방향을 향하게 한다.
@@ -1518,12 +1542,13 @@ function placeRegularBuildingAtGates(building, placement) {
   const offsetZ =
     -Math.sin(yaw) * sourceCenter.x * scaleX +
     Math.cos(yaw) * sourceCenter.z * scaleZ;
-  building.scale.set(scaleX, scaleY, scaleZ);
-  building.rotation.y = yaw;
-  building.position.set(
+  return makeInstanceMatrix(
     placement.chain[1][0] - offsetX,
-    0,
     placement.chain[1][1] - offsetZ,
+    yaw,
+    scaleX,
+    scaleY,
+    scaleZ,
   );
 }
 
@@ -2013,8 +2038,10 @@ function buildCityRoads(scene) {
   });
   loadFenceUnit()
     .then((unit) => {
+      const transforms = [];
       for (const [p0, p1] of fenceSegments)
-        buildFenceSegment(scene, unit, p0, p1);
+        buildFenceSegment(unit, p0, p1, transforms);
+      addInstancedCopies(scene, unit.unit, transforms);
     })
     .catch((err) => {
       console.error("fence.glb 로드 실패 — 일반 도로 벽이 비어 보인다", err);
@@ -2067,10 +2094,9 @@ function loadFenceUnit() {
 // 기존 벽 선분(p0→p1, 바닥 y=0) 하나를 fence.glb 패널로 이어 붙인다. 높이는
 // CEIL이 아니라 FENCE_TARGET_HEIGHT(턱 정도)에 맞춰 균일 스케일하고, 패널
 // 개수×폭이 구간 길이와 정확히 같아지도록 길이 방향(로컬 X)만 따로 늘이거나
-// 줄인다 — 이음매에 틈·겹침이 남지 않는다. 매번 새로 로드하지 않고
-// loadFenceUnit이 한 번 만든 unit을 clone(true)만 해서 쓴다(지오메트리·재질은
-// 참조 공유, three.js 권장 재사용 방식).
-function buildFenceSegment(scene, fenceUnit, p0, p1) {
+// 줄인다 — 이음매에 틈·겹침이 남지 않는다. 모든 패널 변환을 모아 하나의
+// InstancedMesh 묶음으로 만들기 때문에 패널 수가 늘어도 드로우콜은 늘지 않는다.
+function buildFenceSegment(fenceUnit, p0, p1, transforms) {
   const dx = p1[0] - p0[0],
     dz = p1[1] - p0[1];
   const len = Math.hypot(dx, dz);
@@ -2085,11 +2111,16 @@ function buildFenceSegment(scene, fenceUnit, p0, p1) {
     uz = dz / len;
   for (let k = 0; k < panelCount; k++) {
     const t = k * panelLen;
-    const clone = fenceUnit.unit.clone(true);
-    clone.position.set(p0[0] + ux * t, 0, p0[1] + uz * t);
-    clone.rotation.y = heading;
-    clone.scale.set(scaleX, heightScale, heightScale);
-    scene.add(clone);
+    transforms.push(
+      makeInstanceMatrix(
+        p0[0] + ux * t,
+        p0[1] + uz * t,
+        heading,
+        scaleX,
+        heightScale,
+        heightScale,
+      ),
+    );
   }
 }
 
@@ -2099,7 +2130,7 @@ function buildFenceSegment(scene, fenceUnit, p0, p1) {
 // 색이 없어(흰색) 노드 이름으로 팔레트 색을 입힌다. fence*/barricade는 배경 장식에
 // 쓰지 않는다(도로 연석 전용) — 요구사항.
 //
-// 한 URL당 한 번만 로드해 clone(true)로 재사용한다(three.js 권장). 로컬 원점은
+// 한 URL당 한 번만 로드하고 같은 종류의 배치는 InstancedMesh로 묶는다. 로컬 원점은
 // 밑동 바닥(y=0)·수평 중심으로 옮겨, 배치할 땐 "그 좌표에 놓기"만으로 끝나게 한다.
 const OFFICE_URLS = [
   "./assets/map/office1.glb",
@@ -2262,13 +2293,19 @@ function decorateGrass(scene, xs, zs, pad) {
     Promise.all(TREE_URLS.map((u) => loadModelUnit(u, TREE_PART_COLOR))),
   ])
     .then(([offices, light, beds, trees]) => {
+      const officeTransforms = offices.map(() => []);
+      const lightTransforms = [];
+      const bedTransforms = beds.map(() => []);
+      const treeTransforms = trees.map(() => []);
+
       // ── 건물: 도로를 따라 양쪽에 늘어세운다. 넓은 면(±Z)이 도로를 향하고,
       // 높이를 5~8로 섞어 스카이라인이 단조롭지 않게 한다(맵분위기 배치 팁).
       let buildingCount = 0;
       const BUILDING_CAP = 64;
       alongRoads(13, (segs, s, side, dirx, dirz) => {
         if (buildingCount >= BUILDING_CAP) return;
-        const unit = offices[Math.floor(Math.random() * offices.length)];
+        const unitIndex = Math.floor(Math.random() * offices.length);
+        const unit = offices[unitIndex];
         if (unit.height < 1e-6) return;
         const sc = (7 + Math.random() * 5) / unit.height;
         const halfDepth = (unit.depth * sc) / 2;
@@ -2283,11 +2320,9 @@ function decorateGrass(scene, xs, zs, pad) {
         // 그러려면 도로 반폭(ROAD_HALF)을 더해야 한다 — 빠뜨리면 교차로 근처에서
         // 건물이 다른 도로 쪽으로 파고든다(실제로 확인된 버그).
         if (!fits(a.x, a.z, radius, ROAD_HALF + radius)) return;
-        const clone = unit.unit.clone(true);
-        clone.position.set(a.x, 0, a.z);
-        clone.rotation.y = faceRotY(dirx, dirz);
-        clone.scale.setScalar(sc);
-        scene.add(clone);
+        officeTransforms[unitIndex].push(
+          makeInstanceMatrix(a.x, a.z, faceRotY(dirx, dirz), sc, sc, sc),
+        );
         placed.push({ x: a.x, z: a.z, r: radius });
         buildingCount++;
       });
@@ -2300,28 +2335,32 @@ function decorateGrass(scene, xs, zs, pad) {
           const a = pointAtArcLength(segs, s, side * (ROAD_HALF + 0.8));
           if (isBuildingRoad(a.cx, a.cz)) return;
           if (!fits(a.x, a.z, radius, ROAD_HALF - 0.3)) return;
-          const clone = light.unit.clone(true);
-          clone.position.set(a.x, 0, a.z);
-          clone.rotation.y = faceRotY(dirx, dirz);
-          clone.scale.setScalar(sc);
-          scene.add(clone);
+          lightTransforms.push(
+            makeInstanceMatrix(a.x, a.z, faceRotY(dirx, dirz), sc, sc, sc),
+          );
           placed.push({ x: a.x, z: a.z, r: radius });
         });
       }
 
       // ── 화단: 건물·가로등이 못 채운 연석 옆 빈틈을 낮고 촘촘하게 메운다.
       alongRoads(6, (segs, s, side) => {
-        const unit = beds[Math.floor(Math.random() * beds.length)];
+        const unitIndex = Math.floor(Math.random() * beds.length);
+        const unit = beds[unitIndex];
         if (unit.height < 1e-6) return;
         const sc = (0.7 + Math.random() * 0.3) / unit.height;
         const radius = (Math.max(unit.width, unit.depth) * sc) / 2 + 0.2;
         const a = pointAtArcLength(segs, s, side * (ROAD_HALF + 0.7 + radius));
         if (!fits(a.x, a.z, radius, ROAD_HALF + 0.3)) return;
-        const clone = unit.unit.clone(true);
-        clone.position.set(a.x, 0, a.z);
-        clone.rotation.y = Math.random() * Math.PI * 2;
-        clone.scale.setScalar(sc);
-        scene.add(clone);
+        bedTransforms[unitIndex].push(
+          makeInstanceMatrix(
+            a.x,
+            a.z,
+            Math.random() * Math.PI * 2,
+            sc,
+            sc,
+            sc,
+          ),
+        );
         placed.push({ x: a.x, z: a.z, r: radius });
       });
 
@@ -2333,21 +2372,38 @@ function decorateGrass(scene, xs, zs, pad) {
         tries = 0;
       while (planted < TREE_COUNT && tries < MAX_TRY) {
         tries++;
-        const unit = trees[Math.floor(Math.random() * trees.length)];
+        const unitIndex = Math.floor(Math.random() * trees.length);
+        const unit = trees[unitIndex];
         if (unit.height < 1e-6) continue;
         const x = minX + Math.random() * (maxX - minX);
         const z = minZ + Math.random() * (maxZ - minZ);
         const radius = 1.4;
         if (!fits(x, z, radius, ROAD_HALF + 1.5)) continue;
         const sc = (2.4 + Math.random() * 1.2) / unit.height;
-        const clone = unit.unit.clone(true);
-        clone.position.set(x, 0, z);
-        clone.rotation.y = Math.random() * Math.PI * 2;
-        clone.scale.setScalar(sc);
-        scene.add(clone);
+        treeTransforms[unitIndex].push(
+          makeInstanceMatrix(
+            x,
+            z,
+            Math.random() * Math.PI * 2,
+            sc,
+            sc,
+            sc,
+          ),
+        );
         placed.push({ x, z, r: radius });
         planted++;
       }
+
+      offices.forEach((unit, i) =>
+        addInstancedCopies(scene, unit.unit, officeTransforms[i]),
+      );
+      addInstancedCopies(scene, light.unit, lightTransforms);
+      beds.forEach((unit, i) =>
+        addInstancedCopies(scene, unit.unit, bedTransforms[i]),
+      );
+      trees.forEach((unit, i) =>
+        addInstancedCopies(scene, unit.unit, treeTransforms[i]),
+      );
     })
     .catch((err) => {
       console.error("배경 도시 에셋 로드 실패 — 잔디가 비어 보인다", err);
