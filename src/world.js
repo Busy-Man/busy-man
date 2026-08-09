@@ -258,7 +258,7 @@ const N_RAW = {
   N8: [87, 69],
   T5: [106, 9],
   END2: [122, 9],
-  B8: [103, 66],
+  B8: [103, 69],
   END3: [122, 69],
 };
 
@@ -1606,20 +1606,10 @@ function computeBuildings(routeNames, waypoints) {
 }
 
 function buildBuildings(scene, routeNames, waypoints, pedRoads, spawnBlocks) {
-  const gateMat = new THREE.MeshBasicMaterial({
-    color: COLOR.gate,
-    side: THREE.DoubleSide,
-  });
   const placements = computeBuildings(routeNames, waypoints);
   for (const b of placements) {
     if (b.id === "B7") {
-      // B7은 T4·J3·C3 세 방향으로 뻗은 'ㅗ'(T자) 건물이다. 두 갈래만 지나가도
-      // 천장·벽은 세 갈래 전부를 덮어야 형태가 산다 → 세 갈래를 다 세운다.
-      const labelMat = new THREE.MeshBasicMaterial({
-        map: labelTexture(b.id),
-        side: THREE.DoubleSide,
-      });
-      buildB7(scene, gateMat, labelMat, pedRoads, spawnBlocks);
+      buildB7(pedRoads, spawnBlocks);
     } else {
       // B7 이외는 도수 2라 이웃 둘과 함께 도로 하나로 합쳐져 있다(findPedRoad
       // 주석 참고) — id만으로 그 도로를 특정할 수 있다. 건물 시각 요소(게이트
@@ -1641,6 +1631,7 @@ function buildBuildings(scene, routeNames, waypoints, pedRoads, spawnBlocks) {
     }
   }
   buildRegularBuildingVisuals(scene, placements);
+  buildB7Visual(scene);
   return placements;
 }
 
@@ -1654,6 +1645,7 @@ function buildBuildings(scene, routeNames, waypoints, pedRoads, spawnBlocks) {
 // Pillar·Gate_beam이 이미 포함돼 바닥부터 지붕까지 한 덩어리라, 에셋을
 // 바닥(y=0)에 그대로 놓기만 하면 게이트까지 같이 선다.
 const BUILDING_MAIN_URL = "./assets/map/buildingMain.glb";
+const B7_MODEL_URL = "./assets/map/B7.glb";
 
 // buildingMain의 Z(길이)축을 상자 길이(BUILDING_DWELL_SEC × SPEED)에 정확히
 // 맞춰야 진입·진출 게이트 사이에 빈틈·겹침이 안 생긴다 — 그래서 균일 스케일의
@@ -1692,6 +1684,85 @@ function buildRegularBuildingVisuals(scene, placements) {
     .catch((err) => {
       console.error("건물 GLB 로드 실패 — 건물이 안 보인다", err);
     });
+}
+
+// B7은 전용 T자 에셋으로만 렌더링한다. 게이트 이벤트 좌표는 buildB7과
+// computeB7GatePoints가 계속 담당하므로, 이 함수는 화면에만 영향을 준다.
+function buildB7Visual(scene) {
+  loadTexturedModelUnit(B7_MODEL_URL)
+    .then((b7Unit) => {
+      const footprint = durationToDistance(BUILDING_DWELL_SEC);
+      const longestSide = Math.max(b7Unit.width, b7Unit.depth);
+      if (longestSide < 1e-6) return;
+
+      const building = b7Unit.unit.clone(true);
+      const scale = footprint / longestSide;
+      building.scale.setScalar(scale);
+      building.rotation.y = -Math.PI / 2;
+      const placement = alignB7Pillars(building);
+      building.position.set(placement.x, 0, placement.z);
+      scene.add(building);
+    })
+    .catch((err) => {
+      console.error("B7 GLB 로드 실패 — B7 건물이 안 보인다", err);
+    });
+}
+
+// B7 내부 메시를 절대 따로 움직이지 않는다. 회전된 에셋 전체를 하나로 유지한 채,
+// GLB의 Pillar들이 기존 게이트 기둥과 가장 많이 겹치는 위치에 통째로 배치한다.
+function alignB7Pillars(building) {
+  const center = pt("B7");
+  const half = durationToDistance(BUILDING_DWELL_SEC) / 2;
+  const targetPillars = [];
+  for (const nb of ["T4", "J3", "C3"]) {
+    const h = Math.atan2(pt(nb)[1] - center[1], pt(nb)[0] - center[0]);
+    const dir = dirVec(h);
+    const perp = perpVec(h);
+    const [gx, gz] = computeArmGatePoints(
+      center,
+      dir,
+      half,
+      durationToDistance(GATE_INTERVAL_SEC),
+      ROAD_HALF * 1.6,
+    )[0];
+    for (const laneX of GATE_LANE_X)
+      targetPillars.push({ x: gx + perp.x * laneX, z: gz + perp.z * laneX });
+  }
+
+  const sourcePillars = [];
+  building.updateMatrixWorld(true);
+  building.traverse((child) => {
+    if (!child.isMesh || child.name.replace(/_\d+$/, "") !== "Pillar") return;
+    const pillarCenter = new THREE.Box3().setFromObject(child).getCenter(
+      new THREE.Vector3(),
+    );
+    sourcePillars.push({ x: pillarCenter.x, z: pillarCenter.z });
+  });
+  if (!sourcePillars.length) return { x: center[0], z: center[1] };
+
+  const remainingTargets = [...targetPillars];
+  let best = { x: center[0], z: center[1], matches: -1, distance: Infinity };
+  const tolerance = ROAD_HALF * 0.35;
+  for (const source of sourcePillars) {
+    for (const target of remainingTargets) {
+      const x = target.x - source.x;
+      const z = target.z - source.z;
+      let matches = 0;
+      for (const pillar of sourcePillars)
+        if (
+          targetPillars.some(
+            (gatePillar) =>
+              Math.hypot(pillar.x + x - gatePillar.x, pillar.z + z - gatePillar.z) <=
+              tolerance,
+          )
+        )
+          matches++;
+      const distance = Math.hypot(x - center[0], z - center[1]);
+      if (matches > best.matches || (matches === best.matches && distance < best.distance))
+        best = { x, z, matches, distance };
+    }
+  }
+  return best;
 }
 
 // 폴리라인 체인(진입→중심→진출)을 따라 게이트 count개의 좌표를 고르게 계산한다.
@@ -1739,17 +1810,14 @@ function computeChainGatePoints(chain, count) {
 // 둔다(요구사항). tip에서 안쪽으로 GATE_INTERVAL_SEC 간격으로 놓되, 중심에서
 // GATE_CENTER_CLEAR 안쪽엔 두지 않아 교차 공간을 비운다. 갈래 하나가 2.75초라
 // 지금은 갈래마다 tip 문 하나씩이다.
-function buildB7(scene, wallMat, labelMat, pedRoads, spawnBlocks) {
+function buildB7(pedRoads, spawnBlocks) {
   const center = pt("B7");
   const half = durationToDistance(BUILDING_DWELL_SEC) / 2;
   const gateStep = durationToDistance(GATE_INTERVAL_SEC);
   const centerClear = ROAD_HALF * 1.6; // 가운데 회전 공간을 비워 둘 반경
   for (const nb of ["T4", "J3", "C3"]) {
     const h = Math.atan2(pt(nb)[1] - center[1], pt(nb)[0] - center[0]);
-    const perp = perpVec(h),
-      dir = dirVec(h);
-    const tip = [center[0] + dir.x * half, center[1] + dir.z * half];
-    addBuildingArm(scene, wallMat, center, tip, perp);
+    const dir = dirVec(h);
     // B7은 도수 3이라 세 방향이 서로 다른 도로에 남는다 — id(B7)만으론 못
     // 좁히므로 방향(nb)까지 같이 넘겨 findPedRoad가 정확한 갈래를 찾게 한다.
     const road = findPedRoad(pedRoads, "B7", nb);
@@ -1760,7 +1828,6 @@ function buildB7(scene, wallMat, labelMat, pedRoads, spawnBlocks) {
       gateStep,
       centerClear,
     )) {
-      addGate(scene, wallMat, [gx, gz], perp);
       if (road)
         addSpawnBlock(
           spawnBlocks,
@@ -1769,7 +1836,6 @@ function buildB7(scene, wallMat, labelMat, pedRoads, spawnBlocks) {
           GATE_CLEAR,
         );
     }
-    addEndWall(scene, labelMat, tip, perp, CEIL, CEIL + BUILDING_H);
   }
 }
 
