@@ -159,8 +159,10 @@ export function mountPhone(root, opts) {
         text = `${names[event.lane]} 길은 공사 중이에요. 다른 쪽으로 가세요`;
         break;
 
+      // '에서'는 받침 유무와 무관하게 형태가 안 바뀐다 — '길'같은 고정 단어를
+      // 끼워 넣지 않고도 위 받침 문제를 피할 수 있는 자리라 여기서만 다르게 썼다.
       case 'traffic':
-        text = `${names[event.lane]} 길이 안전해요. 그쪽으로 건너가세요`;
+        text = `${names[event.lane]}에서 건너면 안전해요!`;
         break;
 
       default:
