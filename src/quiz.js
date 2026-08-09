@@ -33,8 +33,12 @@ const TUNING = {
 
   // 질문이 도착하는 주기. 매번 이 사이에서 새로 뽑는다 — 고정 간격이면 다음 질문이 언제
   // 올지 세게 되고, 그러면 문자를 읽는 대신 초를 센다.
-  askMinSec:      6,
-  askMaxSec:      8,
+  //
+  // 기획 원문(docs/기획_1차_보완.md §질문 이벤트)의 6~8초에서 10~12초로 늘렸다 —
+  // 카운트다운 10초가 확정되면서 모달이 닫히자마자 다음 질문이 오는 판이 나왔고,
+  // 그러면 전방을 보는 구간이 사라져 코어(전방/폰 번갈아 보기)가 성립하지 않는다.
+  askMinSec:      10,
+  askMaxSec:      12,
 
   gaugeOnCorrect: +30,
 
@@ -451,7 +455,7 @@ function injectStyle() {
 /* 수신 말풍선. phone.js 의 .bm-person 과 같은 언어여야 한 대의 폰으로 읽힌다 */
 .bm-quiz-ask{
   background:#F1F3F6; color:#2A2F36; border-radius:9px; padding:11px 13px;
-  font-size:13.5px; line-height:20px; font-weight:600; word-break:break-all;
+  font-size:15.5px; line-height:23px; font-weight:600; word-break:break-all;
 }
 .bm-quiz-sender{
   margin:0 0 5px 4px; color:#69717C; font-size:11px; font-weight:650;

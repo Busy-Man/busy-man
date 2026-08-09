@@ -101,7 +101,11 @@ const WRONG_GATE_TOAST_SEC = 1.6;
 // "예상 소요 시간 + 10초"로 정한 값을, 표에서 시간을 옮겨 적지 않고 경로 길이에서
 // 직접 잰다 — 그 문서의 예상 소요 시간 자체가 totalLength / SPEED 로 역산된 것이라
 // (§2 검증) 같은 결과가 나오고, ROUTES가 바뀌어도 표를 다시 손볼 필요가 없다.
-const TIME_LIMIT_BONUS_SEC = 10;
+//
+// 10초에서 5초로 줄였다 — src/quiz.js의 질문 주기를 6~8초에서 10~12초로 늘리면서
+// 한 판에 뜨는 질문이 줄어 여유가 생겼다. 경로 길이에 비례하지 않는 상수라 어느
+// 맵에서든 똑같이 5초씩만 빠진다.
+const TIME_LIMIT_BONUS_SEC = 5;
 const BUILDING_H = 4.0; // 게이트 위에 얹는 상자 높이
 // 건물 안에 머무는 시간(초). 건물은 노드에 얹힌 상자라 플레이어가 상자 길이만큼
 // 통과하고, 체류 시간 = 상자 길이 / SPEED다. 요구사항: 최소 5초 이상.
@@ -637,7 +641,12 @@ export function createWorld(container, opts = {}) {
       kind: "turn",
       s: h.s,
       arrow: h.dir === "left" ? "←" : h.dir === "right" ? "→" : "↑",
-      text: h.dir === "left" ? "왼쪽" : h.dir === "right" ? "오른쪽" : "직진",
+      text:
+        h.dir === "left"
+          ? "왼쪽으로 꺾으세요"
+          : h.dir === "right"
+            ? "오른쪽으로 꺾으세요"
+            : "그대로 직진하세요",
       lane: h.dir === "left" ? 0 : h.dir === "right" ? 2 : 1, // onNavHint용
       resolved: false,
       announced: false,
@@ -1284,7 +1293,7 @@ function createEvents(
         kind: "construction",
         s: Math.max(centerS - durationToDistance(BARR_LEAD_SEC) - 6, navFloor),
         arrow: "⚠",
-        text: `주의!! ${LANE_NAME[lane]} 공사 중`,
+        text: `${LANE_NAME[lane]} 차선 공사 중! 피해 가세요`,
         lane, // phone.pushMap(event)이 event.lane으로 읽는다 — 막힌(피해야 할) 차선
       });
     } else {
@@ -1338,7 +1347,7 @@ function createEvents(
         kind: "traffic",
         s: Math.max(startS - 6, navFloor),
         arrow: "↑",
-        text: `${LANE_NAME[safeLane]}로 건너기`,
+        text: `${LANE_NAME[safeLane]} 차선으로 건너세요`,
         lane: safeLane, // phone.pushMap(event)이 event.lane으로 읽는다 — 건너야 할(안전한) 차선
       });
     }
@@ -2035,7 +2044,7 @@ function computeGateEvents(placements, routeNames, segments) {
         s: nearestArcLength(segments, gx, gz),
         door,
         arrow: DOOR_ARROW[door],
-        text: DOOR_NAME[door],
+        text: `${DOOR_NAME[door]}으로 들어가세요`,
         resolved: false, // 맞는 문으로 통과하면 true — 그 뒤로는 다시 판정 안 함
         announced: false, // 안내를 이미 띄웠으면 true — 되돌아가면 다시 false로
       });
