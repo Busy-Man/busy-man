@@ -106,6 +106,10 @@ export function mountQuiz(root, opts) {
   let sourceRenderedAt = new Map();
   let last = performance.now();
   let raf = requestAnimationFrame(tick);
+  // 설정 모달이 최우선순위로 열리는 동안 게임 전체가 멈춰야 한다(요구사항) — 그런데
+  // 이 rAF 루프는 main.js의 loop()와 별개라 그쪽 일시정지 플래그로는 안 멈춘다.
+  // main.js가 설정을 열고 닫을 때 setPaused로 이 파일 안의 진행만 멈춘다.
+  let paused = false;
 
   // phone.js 와 quiz.js 가 캐시 무력화 쿼리로 서로 다른 모듈 인스턴스가 되어도,
   // 실제 DOM에 붙은 스트림의 시간선 하나만 읽는다.
@@ -125,32 +129,34 @@ export function mountQuiz(root, opts) {
     const dt = Math.min(DT_MAX, (now - last) / 1000);
     last = now;
 
-    if (countdownLeft > 0) {
-      countdownLeft -= dt;
-      if (countdownLeft <= 0) {
-        countdownLeft = 0;
-        judge(-1); // 무응답
-      } else {
-        if (current) current.timerEl.textContent = countdownLeft.toFixed(1);
-        if (!bellPlayed && countdownLeft <= 3) {
-          bellPlayed = true;
-          playSound("bell");
+    if (!paused) {
+      if (countdownLeft > 0) {
+        countdownLeft -= dt;
+        if (countdownLeft <= 0) {
+          countdownLeft = 0;
+          judge(-1); // 무응답
+        } else {
+          if (current) current.timerEl.textContent = countdownLeft.toFixed(1);
+          if (!bellPlayed && countdownLeft <= 3) {
+            bellPlayed = true;
+            playSound("bell");
+          }
         }
+      } else {
+        // 모달이 떠 있는 동안에는 다음 질문까지의 시간이 흐르지 않는다. 답하는 데 쓴 10초가
+        // 주기에 포함되면 모달이 닫히자마자 다음 질문이 뜨는 구간이 생긴다.
+        askLeft = advanceAskTimer(askLeft, dt);
+        if (askLeft === 0) openNext();
       }
-    } else {
-      // 모달이 떠 있는 동안에는 다음 질문까지의 시간이 흐르지 않는다. 답하는 데 쓴 10초가
-      // 주기에 포함되면 모달이 닫히자마자 다음 질문이 뜨는 구간이 생긴다.
-      askLeft = advanceAskTimer(askLeft, dt);
-      if (askLeft === 0) openNext();
-    }
 
-    // 재대입만으로 중첩이 풀린다. 타이머 핸들을 들고 있으면 오답 직후 무응답에서
-    // 먼저 걸린 타이머가 두 번째 패널티를 조기 해제한다.
-    if (penaltyLeft > 0) {
-      penaltyLeft -= dt;
-      if (penaltyLeft <= 0) {
-        penaltyLeft = 0;
-        state.speedMul = 1;
+      // 재대입만으로 중첩이 풀린다. 타이머 핸들을 들고 있으면 오답 직후 무응답에서
+      // 먼저 걸린 타이머가 두 번째 패널티를 조기 해제한다.
+      if (penaltyLeft > 0) {
+        penaltyLeft -= dt;
+        if (penaltyLeft <= 0) {
+          penaltyLeft = 0;
+          state.speedMul = 1;
+        }
       }
     }
 
@@ -207,6 +213,7 @@ export function mountQuiz(root, opts) {
   }
 
   function onKeyDown(event) {
+    if (paused) return; // 설정 모달이 최우선순위로 떠 있는 동안은 답을 받지 않는다
     const picked = Number(event.key) - 1;
     if (
       !current ||
@@ -300,7 +307,11 @@ export function mountQuiz(root, opts) {
     reset();
   }
 
-  return { reset, destroy };
+  function setPaused(v) {
+    paused = v;
+  }
+
+  return { reset, destroy, setPaused };
 }
 
 // ── 내부 ────────────────────────────────────────────────────────────────────
