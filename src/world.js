@@ -462,7 +462,7 @@ export function createWorld(container, opts = {}) {
       // 정면을 본다.
       heading = segHeadingAt(segments, prevS);
       headingVel = 0;
-      showToast(toast, "⚠", "잘못된 길: 가속 및 방향 조작이 제한됩니다.", true);
+      showToast(toast, "⚠", "혼잡 구역: 가속 및 방향 조작이 제한됩니다.", true);
     }
     if (trap.trapEnded) {
       toast.dataset.sticky = "";
@@ -2374,14 +2374,7 @@ function decorateGrass(scene, xs, zs, pad) {
         const a = pointAtArcLength(segs, s, side * (ROAD_HALF + 0.7 + radius));
         if (!fits(a.x, a.z, radius, ROAD_HALF + 0.3)) return;
         bedTransforms[unitIndex].push(
-          makeInstanceMatrix(
-            a.x,
-            a.z,
-            Math.random() * Math.PI * 2,
-            sc,
-            sc,
-            sc,
-          ),
+          makeInstanceMatrix(a.x, a.z, Math.random() * Math.PI * 2, sc, sc, sc),
         );
         placed.push({ x: a.x, z: a.z, r: radius });
       });
@@ -2403,14 +2396,7 @@ function decorateGrass(scene, xs, zs, pad) {
         if (!fits(x, z, radius, ROAD_HALF + 1.5)) continue;
         const sc = (2.4 + Math.random() * 1.2) / unit.height;
         treeTransforms[unitIndex].push(
-          makeInstanceMatrix(
-            x,
-            z,
-            Math.random() * Math.PI * 2,
-            sc,
-            sc,
-            sc,
-          ),
+          makeInstanceMatrix(x, z, Math.random() * Math.PI * 2, sc, sc, sc),
         );
         placed.push({ x, z, r: radius });
         planted++;

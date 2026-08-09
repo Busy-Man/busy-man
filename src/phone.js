@@ -10,25 +10,25 @@
 //
 // 생김새와 규칙은 docs/ui-spec.md §대화 스트림 폰 이다.
 
-import { prepareContentSession } from './content-session.mjs';
+import { prepareContentSession } from "./content-session.mjs";
 
 // ── 8/6 밸런싱에서 이 블록만 손댄다. 짝: src/quiz.js 의 TUNING ──────────────
 // 블록 밖으로는 CSS 변수로만 나간다. 값이 코드에 흩어지면 그날 파일을 통째로 읽어야 한다.
 const TUNING = {
-  streamSec:  2.6,     // 문자 간격
-  maxBubbles: 7,       // 말풍선 상한. 넘으면 오래된 것부터 사라진다
-  travelPx:   436,     // 숨을 때 내려가는 거리 (폰 높이 396 + 화면 밖 여유 40)
-  durAwaySec: 0.225,   // 프로토타입의 고개 드는 속도 2.4rad/s 를 폰 구간 0.54rad 로 환산
-  durBackSec: 0.318,   // 같은 방식, 내리는 속도 1.7rad/s. 올라올 때가 더 느린 것이 원본이다
-  blurPx:     7,
-  dimAlpha:   0.35
+  streamSec: 2.6, // 문자 간격
+  maxBubbles: 7, // 말풍선 상한. 넘으면 오래된 것부터 사라진다
+  travelPx: 436, // 숨을 때 내려가는 거리 (폰 높이 396 + 화면 밖 여유 40)
+  durAwaySec: 0.225, // 프로토타입의 고개 드는 속도 2.4rad/s 를 폰 구간 0.54rad 로 환산
+  durBackSec: 0.318, // 같은 방식, 내리는 속도 1.7rad/s. 올라올 때가 더 느린 것이 원본이다
+  blurPx: 7,
+  dimAlpha: 0.35,
 };
 
 // rAF 는 숨은 탭에서 호출되지 않는다. 복귀 시 첫 프레임의 시각이 통째로 점프하므로
 // 상한을 걸지 않으면 이탈한 시간 전체가 한 프레임에 누적된다.
 const DT_MAX = 0.033;
 
-const KINDS = ['person', 'notice', 'map'];
+const KINDS = ["person", "notice", "map"];
 
 let styleInjected = false;
 // 퀴즈는 이 기록만 읽는다. 실제 말풍선이 붙은 뒤에 적으므로, 콘텐츠 순서나
@@ -39,9 +39,11 @@ let renderedAt = new Map();
 // quiz.js 를 서로 다른 캐시 버전으로 불러와도 ES 모듈 인스턴스가 갈라지지 않게
 // DOM 이벤트로 시간선을 건넨다. state.js 접점이 아니라 B 내부 UI 전달이다.
 function publishTimeline(reset = false) {
-  document.dispatchEvent(new CustomEvent('bm:phone-timeline', {
-    detail: { activeTime, renderedAt, reset }
-  }));
+  document.dispatchEvent(
+    new CustomEvent("bm:phone-timeline", {
+      detail: { activeTime, renderedAt, reset },
+    }),
+  );
 }
 
 /**
@@ -51,7 +53,9 @@ function publishTimeline(reset = false) {
 export function mountPhone(root, opts) {
   // 주입을 안 받으면 아무 일도 안 일어나고, 그 실패는 8/5에 발견된다.
   if (!opts || !opts.content || !opts.state) {
-    throw new Error('mountPhone: main.js에서 fetch("./content/day1.json") 후 { content, state } 로 넘길 것');
+    throw new Error(
+      'mountPhone: main.js에서 fetch("./content/day1.json") 후 { content, state } 로 넘길 것',
+    );
   }
 
   const { content, state } = opts;
@@ -65,19 +69,19 @@ export function mountPhone(root, opts) {
   injectStyle();
 
   const el = buildPhone(content.chrome);
-  el.style.setProperty('--bm-travel', TUNING.travelPx + 'px');
-  el.style.setProperty('--bm-dur-away', TUNING.durAwaySec + 's');
-  el.style.setProperty('--bm-dur-back', TUNING.durBackSec + 's');
-  el.style.setProperty('--bm-blur', TUNING.blurPx + 'px');
-  el.style.setProperty('--bm-dim', String(TUNING.dimAlpha));
+  el.style.setProperty("--bm-travel", TUNING.travelPx + "px");
+  el.style.setProperty("--bm-dur-away", TUNING.durAwaySec + "s");
+  el.style.setProperty("--bm-dur-back", TUNING.durBackSec + "s");
+  el.style.setProperty("--bm-blur", TUNING.blurPx + "px");
+  el.style.setProperty("--bm-dim", String(TUNING.dimAlpha));
   // append 전에 클래스를 붙인다. 붙이고 나서 바꾸면 첫 프레임에 전환이 한 번 돈다.
-  if (!initialVisible) el.classList.add('bm-away');
+  if (!initialVisible) el.classList.add("bm-away");
   (root || document.body).appendChild(el);
 
-  const stream = el.querySelector('.bm-phone-stream');
+  const stream = el.querySelector(".bm-phone-stream");
 
-  let acc = 0;          // 마지막 문자 이후 누적 시간
-  let idx = 0;          // 이번 판 메시지 순회 위치. 소진되면 순환한다
+  let acc = 0; // 마지막 문자 이후 누적 시간
+  let idx = 0; // 이번 판 메시지 순회 위치. 소진되면 순환한다
   let last = performance.now();
   let raf = 0;
   activeTime = 0;
@@ -90,8 +94,8 @@ export function mountPhone(root, opts) {
 
   function tick(now) {
     const dt = Math.min(DT_MAX, (now - last) / 1000);
-    last = now;   // 건너뛰는 프레임에서도 갱신한다. 안 하면 모달이 닫히는 순간
-                  // 그동안의 시간이 한꺼번에 들어와 문자가 쏟아진다.
+    last = now; // 건너뛰는 프레임에서도 갱신한다. 안 하면 모달이 닫히는 순간
+    // 그동안의 시간이 한꺼번에 들어와 문자가 쏟아진다.
 
     // 모달이 뜬 동안 스트림은 멈춘다. 모달 중에는 시간이 멈추므로(AGENTS.md §3) 문자만
     // 흐르면 답하는 사이에 놓치는 문자가 생기고, 그건 기억력 테스트가 아니라 벌이 된다.
@@ -114,7 +118,7 @@ export function mountPhone(root, opts) {
   }
 
   function setVisible(visible) {
-    el.classList.toggle('bm-away', !visible);
+    el.classList.toggle("bm-away", !visible);
   }
 
   function pushMessage(msg) {
@@ -133,20 +137,23 @@ export function mountPhone(root, opts) {
   function pushMap(event) {
     const names = content.laneNames;
 
-    let text = '';
+    let text = "";
 
     switch (event.kind) {
       // lane 은 0 왼쪽 / 1 직진 / 2 오른쪽이다 (world.js 의 onNavHint 주석).
       // 이름을 비교하지 않고 인덱스로 가르는 이유는, 이름이 콘텐츠에서 오는 값이라
       // '오른쪽' 같은 문자열이 조금만 바뀌어도 조용히 직진으로 떨어지기 때문이다.
-      case 'turn':
-        text = event.lane === 0 ? '좌회전하세요'
-             : event.lane === 2 ? '우회전하세요'
-             : '그대로 직진하세요';
+      case "turn":
+        text =
+          event.lane === 0
+            ? "앞에서 좌회전하세요."
+            : event.lane === 2
+              ? "앞에서 우회전하세요."
+              : "계속 직진하세요.";
         break;
 
-      case 'gate':
-        text = `${names[event.door]} 문으로 들어가세요`;
+      case "gate":
+        text = `${names[event.door]} 문으로 이동하세요.`;
         break;
 
       // construction 의 lane 은 막힌 쪽이고 traffic 의 lane 은 안전한 쪽이다.
@@ -155,12 +162,12 @@ export function mountPhone(root, opts) {
       // 조사는 '길'·'문' 같은 고정 단어에만 붙인다. 이름에 바로 붙이면 받침 유무로
       // 갈리는데 laneNames 에서 '가운데'만 받침이 없어서, 가운데가 뽑힌 판에서만
       // '가운데은 / 가운데으로' 가 된다 — 세 번에 한 번만 틀려 눈에 잘 안 띈다.
-      case 'construction':
-        text = `${names[event.lane]} 길은 공사 중이에요. 다른 쪽으로 가세요`;
+      case "construction":
+        text = `주의⚠ ${names[event.lane]} 공사 중`;
         break;
 
-      case 'traffic':
-        text = `${names[event.lane]} 길이 빠릅니다`;
+      case "traffic":
+        text = `${names[event.lane]} 구역이 한산합니다.`;
         break;
 
       default:
@@ -169,7 +176,7 @@ export function mountPhone(root, opts) {
 
     pushMessage({
       from: null,
-      kind: 'map',
+      kind: "map",
       text,
     });
   }
@@ -182,8 +189,8 @@ export function mountPhone(root, opts) {
     activeTime = 0;
     renderedAt = new Map();
     publishTimeline(true);
-    setVisible(initialVisible);   // 시작 상태로 되돌린다. 여기서 true 를 박으면
-  }                               // Space 로 폰을 여는 조작에서 재시작마다 폰이 떠 있다
+    setVisible(initialVisible); // 시작 상태로 되돌린다. 여기서 true 를 박으면
+  } // Space 로 폰을 여는 조작에서 재시작마다 폰이 떠 있다
 
   function destroy() {
     cancelAnimationFrame(raf);
@@ -198,35 +205,38 @@ export function mountPhone(root, opts) {
 // 스키마가 어긋나면 화면에는 문자가 안 뜨는 것으로만 보인다. 어디가 틀렸는지 말해 준다.
 function validateContent(session) {
   if (!Array.isArray(session.messages) || session.messages.length === 0) {
-    console.error('[phone] session.messages 가 비어 있습니다');
+    console.error("[phone] session.messages 가 비어 있습니다");
     return;
   }
   session.messages.forEach((m, i) => {
     if (!KINDS.includes(m.kind)) {
-      console.error('[phone] messages[' + i + '].kind 가 person/notice/map 이 아닙니다:', m.kind);
+      console.error(
+        "[phone] messages[" + i + "].kind 가 person/notice/map 이 아닙니다:",
+        m.kind,
+      );
     }
   });
 }
 
 function buildPhone(chrome) {
-  const el = document.createElement('div');
-  el.className = 'bm-phone';
+  const el = document.createElement("div");
+  el.className = "bm-phone";
 
-  const bar = document.createElement('div');
-  bar.className = 'bm-phone-bar';
-  const clock = document.createElement('span');
-  const channel = document.createElement('span');
+  const bar = document.createElement("div");
+  bar.className = "bm-phone-bar";
+  const clock = document.createElement("span");
+  const channel = document.createElement("span");
   // 시계·채널명도 콘텐츠에서 온다. 컨셉이 바뀌면 이 두 글자도 같이 바뀐다.
-  clock.textContent = (chrome && chrome.clock) || '';
-  channel.textContent = (chrome && chrome.channel) || '';
+  clock.textContent = (chrome && chrome.clock) || "";
+  channel.textContent = (chrome && chrome.channel) || "";
   bar.appendChild(clock);
   bar.appendChild(channel);
 
-  const rule = document.createElement('div');
-  rule.className = 'bm-phone-rule';
+  const rule = document.createElement("div");
+  rule.className = "bm-phone-rule";
 
-  const stream = document.createElement('div');
-  stream.className = 'bm-phone-stream';
+  const stream = document.createElement("div");
+  stream.className = "bm-phone-stream";
 
   el.appendChild(bar);
   el.appendChild(rule);
@@ -235,17 +245,17 @@ function buildPhone(chrome) {
 }
 
 function resolveTone(kind) {
-  return KINDS.includes(kind) ? kind : 'person';
+  return KINDS.includes(kind) ? kind : "person";
 }
 
 function buildBubble(msg) {
-  const b = document.createElement('div');
-  b.className = 'bm-msg bm-' + resolveTone(msg.kind);
+  const b = document.createElement("div");
+  b.className = "bm-msg bm-" + resolveTone(msg.kind);
   if (msg.from) {
-    const who = document.createElement('b');
+    const who = document.createElement("b");
     who.textContent = msg.from;
     b.appendChild(who);
-    b.appendChild(document.createTextNode(' '));
+    b.appendChild(document.createTextNode(" "));
   }
   // textContent 로만 넣는다. 콘텐츠가 AI 생성물이라 마크업이 섞여 들어올 수 있다.
   b.appendChild(document.createTextNode(msg.text));
@@ -301,7 +311,7 @@ function injectStyle() {
   border-left:3px solid #2F6F6B; padding-left:9px;
 }`;
 
-  const tag = document.createElement('style');
+  const tag = document.createElement("style");
   tag.textContent = css;
   document.head.appendChild(tag);
 }
