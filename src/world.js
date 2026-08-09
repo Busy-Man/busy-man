@@ -2598,8 +2598,17 @@ function expandZones(names, waypoints) {
     } else if (zB && !zA) {
       pts.push([B[0] - (dx / L) * h, B[1] - (dz / L) * h]);
       segType.push("S");
-      pts.push(B);
-      segType.push(zB); // B(=T/C 노드) 쪽 절반만 색칠
+      // 존 시작점만 넣고 노드 자리(B)에서는 점을 끊지 않는다. 끊으면 존 하나가
+      // 구간 두 개로 갈라지는데, buildRoadStrip은 구간마다 무늬를 통째로 한 번씩
+      // (vRepeat=1) 그리므로 두 반쪽이 만나는 존 정중앙에서 앞 무늬의 끝 검정
+      // 칸과 뒤 무늬의 첫 검정 칸이 맞붙어 검정이 두 겹이 된다 — "횡단보도
+      // 가운데 간격만 넓다"의 정체다. 다음 회차가 B+h를 이어 붙여 존 전체를
+      // 한 구간으로 닫는다.
+      if (j === waypoints.length - 2) {
+        // 길이 존 노드에서 끝나면 이어 붙일 회차가 없다 — 반쪽으로 닫는다.
+        pts.push(B);
+        segType.push(zB);
+      }
     } else {
       pts.push(B);
       segType.push("S");
@@ -2742,20 +2751,25 @@ function stripeTexture(colorA, colorB) {
 // 횡단보도 — 진행방향(세로 v)으로 굵은 검정/흰 줄이 번갈아 나오게 세로로 2칸.
 // 바닥 UV는 v가 진행방향이라, 세로 2픽셀이 도로를 가로지르는 줄무늬가 된다.
 // 신호등 구역 바닥 — docs/map/image.png 참고: 검정 바탕에 흰 가로줄 4개가 같은
-// 간격으로 늘어선 사다리꼴 모양. 1×9칸 중 홀수 칸(1·3·5·7)만 흰색으로 채우면
+// 간격으로 늘어선 사다리꼴 모양. 9행 중 홀수 행(1·3·5·7)만 흰색으로 채우면
 // 위아래 여백까지 검정 다섯 칸·흰색 네 칸이 전부 같은 두께가 되어 그 모양이 된다.
 // buildRoadStrip이 T 구간엔 vRepeat=1을 고정으로 넘긴다 — 길이에 따라 반복되던
 // 예전 줄무늬(2×1)와 달리 이 무늬는 구간 길이에 맞춰 한 번만 늘어난다.
+// 폭 방향(u)으로도 칸을 나눠 양 끝 열을 검정으로 남긴다 — 흰 줄이 도로 가장자리에
+// 그대로 닿아 끝나면 횡단보도가 노면에서 잘려 나간 것처럼 보인다. 18칸 중 한 칸이면
+// 도로 폭(ROAD_HALF*2=7) 기준 0.4 남짓이라 흰 줄을 잡아먹지 않는다.
+// magFilter가 NearestFilter라 칸 경계가 뭉개지지 않는다.
 function crosswalkTexture() {
   const rows = 9;
+  const cols = 18;
   const cnv = document.createElement("canvas");
-  cnv.width = 1;
+  cnv.width = cols;
   cnv.height = rows;
   const ctx = cnv.getContext("2d");
   ctx.fillStyle = hexColor(COLOR.crosswalk1);
-  ctx.fillRect(0, 0, 1, rows);
+  ctx.fillRect(0, 0, cols, rows);
   ctx.fillStyle = hexColor(COLOR.crosswalk2);
-  for (let r = 1; r < rows; r += 2) ctx.fillRect(0, r, 1, 1);
+  for (let r = 1; r < rows; r += 2) ctx.fillRect(1, r, cols - 2, 1);
   return finishTexture(cnv);
 }
 
