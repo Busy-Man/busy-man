@@ -8,7 +8,7 @@ AI가 만든 코드·콘텐츠·이미지는 사람이 검토한 뒤 정적 파�
 | 도구 | 사용 범위 |
 | --- | --- |
 | Claude Opus 5 웹 대화 | 아이디어 검토, 일정 산출, 프로토타입, 렌더러 비교, 밸런스 분석 |
-| Claude Code — Claude Opus 5·Sonnet 5·Opus 4.8 | 요구사항 명세, 코드·테스트 작성, 오류 조사, 문서 정리 |
+| Claude Code — Claude Opus 5·Sonnet 5 | 요구사항 명세, 코드·테스트 작성, 오류 조사, 문서 정리 |
 | Oh My Claude Code(OMC) | 요구사항 인터뷰, 계획 검토, 역할별 에이전트 조정 |
 | Codex — gpt-5.5·gpt-5.6-terra·gpt-5.6-sol | 코드·콘텐츠 구현, 테스트, 검증, 이미지 생성 호출, 문서·자동화 작업 |
 | GitHub Copilot code review | PR 변경 파일을 저장소 전용 기준으로 검토 |
