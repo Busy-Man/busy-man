@@ -16,7 +16,7 @@ const stage = document.getElementById("stage");
 // state.js의 4개 접점을 늘리지 않으려고 별도 전역을 쓴다(게임 로직이 아니라 UI 설정값).
 window.__sfxVolume = 0.5;
 
-// sounds/README.md 배정: game_start(시작 버튼) · 시간 초과 game_over_1 · 도착 성공 game_clear.
+// sounds/README.md 배정: game_start(시작 버튼) · 시간 초과 game_over · 도착 성공 game_clear.
 // 경로는 이 파일 기준이 아니라 문서(index.html) 기준으로 풀린다(AGENTS.md §6) — quiz.js의
 // playSound와 같은 이유로 "./sounds/"를 쓴다.
 function playSound(name) {
@@ -273,7 +273,7 @@ async function startGame() {
   function endGame(success) {
     phone.setVisible(false);
     quiz.destroy();
-    playSound(success ? "game_clear" : "game_over_1");
+    playSound(success ? "game_clear" : "game_over");
   }
 
   async function restart() {
