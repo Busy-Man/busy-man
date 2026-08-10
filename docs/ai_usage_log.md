@@ -4,7 +4,7 @@
 갱신은 `/ai-log`로 한다. 직접 고쳐도 되지만 §1 색인과 §2 본문을 항상 함께 고친다.
 
 - 최종 갱신: 2026-08-10
-- 누적 항목 수: 104
+- 누적 항목 수: 108
 
 > 이 파일은 **누적**이다. 기존 항목을 지우거나 요약해서 줄이지 않는다.
 > 폐기된 산출물도 지우지 않고 `반영`을 `폐기`로 바꾼다.
@@ -17,12 +17,13 @@
 
 | 도구        | 버전·형태                                    | 최초 사용  | 주 용도                                           |
 | ----------- | -------------------------------------------- | ---------- | ------------------------------------------------- |
+| Claude      | Claude Opus 5 (웹 대화)                     | 2026-07-28 | 컨셉 프로토타입, 일정·밸런싱·렌더러 비교 문서 생성 |
 | Claude Code | Claude Opus 5                                | 2026-08-03 | 저장소 초기화, 규약 문서, 로깅 자동화, 폰·모달 구현 |
 | Claude Code | Claude Sonnet 5                              | 2026-08-04 | 맵 밸런싱, world.js 구현(길·건물 게이트), 커밋/PR |
 | Gemini      | Nano Banana (이미지 생성) — 모델 버전 미확인 | 2026-08-04 | 질문 폰 UI 목업 이미지                            |
 | Codex       | gpt-5.6-terra / gpt-5.6-sol (CLI)           | 2026-08-05 | 기획 검토, 콘텐츠·퀴즈 구현, 테스트·커밋·PR       |
-| Claude Code | Claude Opus 4.8                              | 2026-08-07 | 부스터·시간 게이지·시간초과 모달 등 A 파일 기능 구현 |
-| GPT         | 이미지 생성·치수 제안 (버전 미상)            | 2026-08-07 | fence·가로수·바리게이트 3D 에셋 디자인 보조(모델링은 Blockbench로 직접) |
+| Claude Code | Claude Opus 5                                | 2026-08-07 | 부스터·시간 게이지·시간초과 모달 등 A 파일 기능 구현 |
+| ChatGPT     | 이미지 생성·치수 제안 (버전 미상)            | 2026-08-07 | fence·가로수·바리게이트 3D 에셋 디자인 보조(모델링은 Blockbench로 직접) |
 | OpenAI      | 내장 이미지 생성 — 모델 버전 미확인          | 2026-08-08 | 정식 시작 표지용 무문자 키아트 생성               |
 
 ## §1. 엔트리 색인
@@ -85,7 +86,7 @@
 | L-052 | 2026-08-07 | 코드        | Claude Code | A    | 부분 수정   | 신호등 구역에만 랜덤 배치 행인 스폰을 막음(spawnBlocks 확장) — 범위를 세션 중간에 정정  |
 | L-053 | 2026-08-07 | 코드        | Claude Code | A    | 그대로      | R키 다시 시작 확인 모달 추가 + 재시작 시 퀴즈 인스턴스가 중복되던 버그 수정              |
 | L-054 | 2026-08-07 | 코드        | Claude Code | A    | 부분 수정   | 길 안내 순서를 문서 9개 경로와 맞추고, 그 과정에서 드러난 안내 큐 영구 정지 버그 수정      |
-| L-055 | 2026-08-07 | 아트        | GPT         | A    | 부분 수정   | fence·가로수·바리게이트 3D 에셋 디자인 보조(이미지 생성·치수 제안) + Blockbench 직접 제작   |
+| L-055 | 2026-08-07 | 아트        | ChatGPT     | A    | 부분 수정   | fence·가로수·바리게이트 3D 에셋 디자인 보조(이미지 생성·치수 제안) + Blockbench 직접 제작   |
 | L-056 | 2026-08-07 | 코드        | Claude Code | A    | 부분 수정   | 도로 벽·잔디 바닥·가로수를 fence.glb 계열·tree.glb 3D 에셋으로 교체, 잔디 뒷면 컬링 버그 수정 |
 | L-057 | 2026-08-07 | 코드        | Claude Code | A    | 그대로      | 공사장 바리게이트를 barricade.glb로 교체, 공사장 벽 색 구분 제거, GLTFLoader 중복이름 버그 수정 |
 | L-058 | 2026-08-06 | 기획        | Codex       | B    | 그대로      | 근거 대화가 3초 이상 보인 뒤에만 해당 퀴즈를 열도록 명세 확정                         |
@@ -135,18 +136,22 @@
 | L-102 | 2026-08-10 | 도구·자동화 | Claude Code | B    | 부분 수정   | main이 크게 앞선 상태에서 기능을 재반영하고 세션 중 유실된 요구사항을 재발견     |
 | L-103 | 2026-08-10 | 기획        | Claude Code | B    | 부분 수정   | 설정 모달·행인 근접 흐림 개선의 범위와 우선순위 규칙을 deep-interview로 확정     |
 | L-104 | 2026-08-10 | 코드        | Claude Code | B    | 부분 수정   | 설정 모달 신설(시작화면·게임 중 공용, esc 최우선순위)과 행인 텍스처 해상도 상향 구현 |
+| L-105 | 2026-07-28 | 코드        | Claude Opus 5 | B  | 그대로      | 핵심 조작과 화면 전환을 검증하는 1인칭 코어 프로토타입 생성                      |
+| L-106 | 2026-08-01 | 문서        | Claude Opus 5 | B  | 부분 수정   | 두 팀원의 제약과 제출 역산을 반영한 역할 분담·일정 문서 생성                     |
+| L-107 | 2026-08-01 | 레벨·밸런싱 | Claude Opus 5 | B  | 그대로      | 상벌 균형과 질문 무시 전략을 수식·판정 실험으로 검토한 문서 생성                 |
+| L-108 | 2026-08-01 | 기획        | Claude Opus 5 | B  | 그대로      | Canvas 2D와 three.js를 동일 장면으로 비교하는 렌더러 판단 자료 생성              |
 
 **영역 분포** (균형 점검용 — `코드`·`아트`·`사운드`·`레벨·밸런싱`이 절반 이상이어야 한다)
 
 | 영역        | 건수 |
 | ----------- | ---- |
-| 기획        | 10   |
-| 코드        | 64   |
+| 기획        | 12   |
+| 코드        | 69   |
 | 아트        | 2    |
 | 사운드      | 3    |
-| 레벨·밸런싱 | 7    |
-| 문서        | 6    |
-| 도구·자동화 | 6    |
+| 레벨·밸런싱 | 8    |
+| 문서        | 7    |
+| 도구·자동화 | 7    |
 
 > PR #13 병합 갱신(2026-08-06): main에 먼저 들어가 있던 B의 L-010~L-020을
 > L-034~L-044로 이어붙여 33건 → 44건이 됐다. `phone.js`·`quiz.js`·`state.js`
@@ -1795,7 +1800,7 @@ W 입력·게이지>0·신호등 미갇힘일 때만 부스트, 부스트 중엔
 
 |      |                                                                                        |
 | ---- | -------------------------------------------------------------------------------------- |
-| 도구 | Claude Code (Claude Sonnet 5 · Claude Opus 4.8) — 게이트·게이지는 Sonnet, 시간초과·배치는 Opus |
+| 도구 | Claude Code (Claude Sonnet 5 · Claude Opus 5) — 게이트·게이지는 Sonnet, 시간초과·배치는 Opus |
 | 담당 | A                                                                                     |
 | 목적 | 게이트 오진입 토스트, 숫자 없는 시간 게이지, 루트별 성공 제한시간, 시간초과 재시작 모달, 게이지 좌상단 배치 |
 | 반영 | 부분 수정                                                                              |
@@ -1943,15 +1948,15 @@ W 입력·게이지>0·신호등 미갇힘일 때만 부스트, 부스트 중엔
 
 |      |                                                                                    |
 | ---- | ---------------------------------------------------------------------------------- |
-| 도구 | GPT (이미지 생성·치수 제안, 세부 도구·버전 미상)                                  |
+| 도구 | ChatGPT (이미지 생성·치수 제안, 세부 도구·버전 미상)                              |
 | 담당 | A                                                                                  |
-| 목적 | fence(펜스·연석)·가로수·공사장 바리게이트 3D 모델의 형태·치수 감을 잡기 위해 GPT로 이미지 생성과 치수 제안을 받음 |
+| 목적 | fence(펜스·연석)·가로수·공사장 바리게이트 3D 모델의 형태·치수 감을 잡기 위해 ChatGPT로 이미지 생성과 치수 제안을 받음 |
 | 반영 | 부분 수정                                                                          |
 
 **프롬프트** — (원문 미확보 — 요약만)
 
 이 저장소(Claude Code/Codex) 밖의 별도 세션에서 진행돼 훅이 원문을 잡지 못했다.
-fence·가로수·바리게이트 각각의 형태를 GPT로 이미지 생성해 보고, 치수(크기) 제안을
+fence·가로수·바리게이트 각각의 형태를 ChatGPT로 이미지 생성해 보고, 치수(크기) 제안을
 받은 것으로 확인됨. `/ai-log` 진행 중 사용자에게 직접 확인해 얻은 정보다.
 
 **산출물** — `assets/map/fence.glb`, `assets/map/fence2.glb`, `assets/map/fence3.glb`,
@@ -1959,7 +1964,7 @@ fence·가로수·바리게이트 각각의 형태를 GPT로 이미지 생성해
 
 **사람이 한 것**
 
-- GPT의 이미지·치수 제안은 형태를 잡는 참고 자료로만 쓰고, 실제 모델링은
+- ChatGPT의 이미지·치수 제안은 형태를 잡는 참고 자료로만 쓰고, 실제 모델링은
   Blockbench로 직접 제작
 - 게임에 넣을 최종 모델·스케일(예: fence2.glb를 최종 채택, 높이 0.9로 조정)은
   이후 코드 단계(L-056)에서 직접 여러 차례 재조정
@@ -2383,7 +2388,7 @@ fence·가로수·바리게이트 각각의 형태를 GPT로 이미지 생성해
 
 |      |                                                                |
 | ---- | -------------------------------------------------------------- |
-| 도구 | Claude Code (claude-opus-4-8)                                  |
+| 도구 | Claude Code (claude-opus-5)                                    |
 | 담당 | A                                                              |
 | 목적 | L-069에서 배치한 가로등이 시각적으로 과하게 커 보여 크기를 축소 |
 | 반영 | 그대로                                                          |
@@ -3008,7 +3013,7 @@ office/tree 배색(`COLOR.bldgWall`·`bldgRoof`·`bldgWin`·`treeLeaf` 등)을 �
 
 **산출물** — 커밋 `d24e0f3`, `1451a11`
 
-- `assets/map/light2.glb` — GPT 디자인 참고 후 직접 제작한 장식 조명 에셋
+- `assets/map/light2.glb` — ChatGPT 디자인 참고 후 직접 제작한 장식 조명 에셋
 - `src/world.js` — 이름별 색상 덮어쓰기 대신 GLB 자체 Material·색상을 유지하고,
   B1~B8 통로 중심선에서는 장식 조명을 생성하지 않음
 - `1451a11` — 장식 건물의 높이 범위를 7~12로 올려 도시 배경의 높이 변화를 확대
@@ -3016,7 +3021,7 @@ office/tree 배색(`COLOR.bldgWall`·`bldgRoof`·`bldgWin`·`treeLeaf` 등)을 �
 **사람이 한 것**
 
 - 조명 에셋 교체, 자체 색상 보존, B구역 주변 조명 제거 기준과 높이를 지정
-- 모든 맵 에셋은 GPT 디자인 참고 후 직접 제작했다고 출처 정보를 확인
+- 모든 맵 에셋은 ChatGPT 디자인 참고 후 직접 제작했다고 출처 정보를 확인
 
 ---
 
@@ -3356,6 +3361,113 @@ Round 0 토폴로지 확인부터 시작해 9라운드에 걸쳐 모호도를 �
 
 ---
 
+### L-105 · 2026-07-28 · 코드
+
+|      |                                                        |
+| ---- | ------------------------------------------------------ |
+| 도구 | Claude Opus 5 (웹 대화)                                |
+| 담당 | B                                                       |
+| 목적 | 핵심 조작과 화면 전환의 재미를 빠르게 검증할 브라우저 프로토타입 확보 |
+| 반영 | 그대로                                                  |
+
+**프롬프트** — [`ai-log/raw/2026-07-28-claude-web-prototype.md` · 시각 미확보](./ai-log/raw/2026-07-28-claude-web-prototype.md)
+
+**산출물** — 커밋 `9ce58cf`
+
+- `prototype/busy-man-prototype.html` — Canvas 2D 기반 1인칭 자동 전진, 좌우 이동,
+  보행자 충돌 감속, 게이트 판정, 휴대폰 대화 스트림과 전방/폰 시선 전환을 한 파일에서
+  시험하는 코어 프로토타입
+- 생성 당시 파일은 수정 없이 저장소에 편입됐고, 이후 실제 게임의 조작·폰 연출·행인·게이트
+  구현을 검토하는 비교 기준으로 보존
+
+**사람이 한 것**
+
+- B가 프로토타입의 요구사항을 정하고 직접 플레이하며 여러 초기안의 재미와 불편 요소를 판정
+- 반복 검증에서 유효하다고 본 전방과 휴대폰 사이의 주의 전환을 최종 게임의 핵심 경험으로 채택
+- 이후 구현이 달라져도 비교 기준이 사라지지 않도록 `prototype/`을 수정 금지 영역으로 유지
+
+---
+
+### L-106 · 2026-08-01 · 문서
+
+|      |                                                        |
+| ---- | ------------------------------------------------------ |
+| 도구 | Claude Opus 5 (웹 대화)                                |
+| 담당 | B                                                       |
+| 목적 | 두 팀원의 가용 시간과 제출물을 역산한 역할 분담·일정 문서 확보 |
+| 반영 | 부분 수정                                               |
+
+**프롬프트** — [`ai-log/raw/2026-08-01-claude-web-team-renderer.md` · 시각 미확보](./ai-log/raw/2026-08-01-claude-web-team-renderer.md)
+
+**산출물** — 커밋 `9ce58cf`
+
+- `docs/team-plan.html` — 남은 시간, 사전 결정 항목, 파일 단위 역할 분담, 일자별 일정,
+  제출물 5종과 실패 위험을 한 페이지에 정리한 공유용 HTML
+- 최초 생성본의 구현 담당 A/B 표기는 실제 역할과 반대여서 `7cf7b0a`에서 수정됐고,
+  이후 확정된 접점·기획 변경도 별도 커밋으로 반영되어 최종 판정은 `부분 수정`
+
+**사람이 한 것**
+
+- A/B가 실제 가용 시간, 담당 영역과 제출 순서를 함께 논의하고 B가 문서 생성을 지시
+- 생성본을 팀 공유 기준으로 사용하되 실제 역할과 어긋난 표기를 발견해 정정
+- 일정 문서보다 `AGENTS.md`의 코드 소유권 표를 우선하는 정본 관계를 확정
+
+---
+
+### L-107 · 2026-08-01 · 레벨·밸런싱
+
+|      |                                                        |
+| ---- | ------------------------------------------------------ |
+| 도구 | Claude Opus 5 (웹 대화)                                |
+| 담당 | B                                                       |
+| 목적 | 상벌 구조와 질문 응답을 무시하는 전략의 유불리를 구현 전에 검토 |
+| 반영 | 그대로                                                  |
+
+**프롬프트** — [`ai-log/raw/2026-08-01-claude-web-balance.md` · 시각 미확보](./ai-log/raw/2026-08-01-claude-web-balance.md)
+
+**산출물** — 커밋 `9ce58cf`
+
+- `docs/game_balance_review.html` — 보상·손실·응시 비용·무응답 비용을 공통 단위로 비교하고,
+  손익분기 정답률과 질문 강제성을 조절하는 계산기 및 판정 실험을 포함한 검토 문서
+- 파일 자체는 생성 당시 그대로 보존하고, 실제 채택·거부 결과는 이후 `AGENTS.md`의
+  밸런스 판정 표에 따로 기록
+
+**사람이 한 것**
+
+- B가 분석에 필요한 누락 전제를 보완하고, A/B가 검토 결과를 함께 논의
+- AI 권고를 일괄 적용하지 않고 가속 무적 등은 채택하고, 랜덤 패널티·오답과 타임아웃 동일
+  처리 등은 프로젝트 의도에 따라 권고와 다르게 결정
+- 구현 후 경험으로 확인할 항목과 되돌리지 않을 규칙을 분리해 후속 밸런싱 기준으로 사용
+
+---
+
+### L-108 · 2026-08-01 · 기획
+
+|      |                                                        |
+| ---- | ------------------------------------------------------ |
+| 도구 | Claude Opus 5 (웹 대화)                                |
+| 담당 | B                                                       |
+| 목적 | 같은 장면을 두 렌더러로 비교해 실제 구현 기술을 선택할 근거 확보 |
+| 반영 | 그대로                                                  |
+
+**프롬프트** — [`ai-log/raw/2026-08-01-claude-web-team-renderer.md` · 시각 미확보](./ai-log/raw/2026-08-01-claude-web-team-renderer.md)
+
+**산출물** — 커밋 `9ce58cf`
+
+- `docs/renderer-comparison.html` — 같은 복도·이동·보행자를 Canvas 2D와 three.js로 각각
+  도형/에셋 버전으로 렌더링하고 구현 비용과 회전 확장성을 비교하는 실행 가능한 문서
+- 파일은 생성 당시 그대로 보존됐으며, 내부 보행자 스프라이트 설계는 L-081에서 실제 게임에
+  다시 사용됨
+
+**사람이 한 것**
+
+- A/B가 원하는 화면과 회전 가능성을 함께 검토하고 B가 동일 장면 비교 자료 생성을 지시
+- 결과를 보고 three.js를 최종 선택하고, 실제 게임에서는 비교 문서의 CDN 방식 대신
+  심사 안정성을 위해 r160 모듈을 저장소에 동봉
+- 비교용 문서와 런타임 구현의 목적이 다름을 구분해 원본은 판단 근거로 그대로 보존
+
+---
+
 ## §3. 폐기 기록
 
 `반영: 폐기`인 항목을 여기에도 남긴다. **지우지 않는다.**
@@ -3387,42 +3499,49 @@ Round 0 토폴로지 확인부터 시작해 9라운드에 걸쳐 모호도를 �
 | `docs/질문_이벤트_휴대폰_UI_예시.png` | 이미지 (UI 목업) | AI 생성 — Gemini / Nano Banana | 외부 저작물 아님 (생성물). 도구 약관 확인 필요 | 없음 | 배치·비율만 명세 근거. 안의 글자와 번호는 생성 산물이라 명세가 아니다 → `docs/ui-spec.md` |
 | `vendor/GLTFLoader.js` | 라이브러리(glTF 로더) | https://github.com/mrdoob/three.js/blob/r160/examples/jsm/loaders/GLTFLoader.js | MIT | 없음(파일 내 헤더 없음 — three.js 저장소 LICENSE로 커버) | three.module.js와 같은 r160. import를 `'three'` → `'./three.module.js'`로, `'../utils/BufferGeometryUtils.js'` → `'./BufferGeometryUtils.js'`로 상대경로 수정 |
 | `vendor/BufferGeometryUtils.js` | 라이브러리(GLTFLoader 의존) | https://github.com/mrdoob/three.js/blob/r160/examples/jsm/utils/BufferGeometryUtils.js | MIT | 없음(파일 내 헤더 없음 — three.js 저장소 LICENSE로 커버) | GLTFLoader.js가 `toTrianglesDrawMode`를 쓰기 위해 요구. import만 상대경로로 수정 |
-| `assets/map/fence.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성·치수 제안 참고(L-055) | 자체 제작, 라이선스 문제 없음 | 없음 | 일반 벽 1차 시도. 최종 채택은 fence2.glb — 이터레이션 기록으로 보존 |
-| `assets/map/fence2.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성·치수 제안 참고(L-055) | 자체 제작, 라이선스 문제 없음 | 없음 | 최종 채택. 일반 도로·공사장(C) 벽 공용 |
-| `assets/map/fence3.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성·치수 제안 참고(L-055) | 자체 제작, 라이선스 문제 없음 | 없음 | "턱" 크기 시도. 현재 코드에서는 안 씀 — 이터레이션 기록으로 보존 |
-| `assets/map/tree.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성·치수 제안 참고(L-055) | 자체 제작, 라이선스 문제 없음 | 없음 | 가로수. 원본 재질에 색이 없어 코드에서 줄기/잎별로 새로 입힘 |
-| `assets/map/barricade.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성·치수 제안 참고(L-055) | 자체 제작, 라이선스 문제 없음 | 없음 | 공사장 바리게이트. 큐브 이름(검정/주황/하양) 기준으로 코드에서 색 입힘 |
-| `assets/map/barricade3.glb` | 3D 모델(Blockbench) | 직접 제작 — GPT 디자인 참고 | 자체 제작, 라이선스 문제 없음 | 없음 | `barricade.glb`를 대체하는 공사장 바리게이트 |
-| `assets/map/office1.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 사무실 건물 1종. 배경 도시 건물로 사용 |
-| `assets/map/office2.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 사무실 건물 2종. 배경 도시 건물로 사용 |
-| `assets/map/office3.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 사무실 건물 3종(간판·화분 포함). 배경 도시 건물로 사용 |
-| `assets/map/light.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 가로등. 연석 옆에 배치(L-070에서 크기 축소) |
-| `assets/map/light2.glb` | 3D 모델(Blockbench) | 직접 제작 — GPT 디자인 참고(L-090) | 자체 제작, 라이선스 문제 없음 | 없음 | `light.glb`를 대체하는 장식 조명. GLB 자체 Material·색상을 사용 |
-| `assets/map/BB2.glb` | 3D 모델(Blockbench) | 직접 제작 — GPT 디자인 참고(L-089) | 자체 제작, 라이선스 문제 없음 | 없음 | 일반 B구역 건물. `Pillar` 배열을 게이트 판정 좌표에 정렬 |
-| `assets/map/flowerBed1.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 화단 1종 |
-| `assets/map/flowerBed2.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 화단 2종 |
-| `assets/map/flowerBed3.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 화단 3종 |
-| `assets/map/tree2.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 나무 변종 2종(밑동 포함). tree.glb와 섞어 배치 |
-| `assets/map/tree3.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 나무 변종 3종. tree.glb와 섞어 배치 |
-| `assets/map/tree4.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 나무 변종 4종. tree.glb와 섞어 배치 |
-| `docs/map/맵분위기.png` | 이미지 (배치 참고 목업) | AI 생성 — GPT 이미지 생성 | 외부 저작물 아님(생성물). 도구 약관 확인 필요 | 없음 | 건물·가로등·화단·나무 배치 아이디어 참고용(L-069) |
-| `assets/map/myCompany.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성 참고(L-072) | 자체 제작, 라이선스 문제 없음 | 없음 | **L-074에서 `myCompany2.glb`로 교체되며 저장소에서 삭제됨** — 기록은 지우지 않는다 |
+| `assets/map/fence.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 ChatGPT 이미지 생성·치수 제안 참고(L-055) | 자체 제작, 라이선스 문제 없음 | 없음 | 일반 벽 1차 시도. 최종 채택은 fence2.glb — 이터레이션 기록으로 보존 |
+| `assets/map/fence2.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 ChatGPT 이미지 생성·치수 제안 참고(L-055) | 자체 제작, 라이선스 문제 없음 | 없음 | 최종 채택. 일반 도로·공사장(C) 벽 공용 |
+| `assets/map/fence3.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 ChatGPT 이미지 생성·치수 제안 참고(L-055) | 자체 제작, 라이선스 문제 없음 | 없음 | "턱" 크기 시도. 현재 코드에서는 안 씀 — 이터레이션 기록으로 보존 |
+| `assets/map/tree.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 ChatGPT 이미지 생성·치수 제안 참고(L-055) | 자체 제작, 라이선스 문제 없음 | 없음 | 가로수. 원본 재질에 색이 없어 코드에서 줄기/잎별로 새로 입힘 |
+| `assets/map/barricade.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 ChatGPT 이미지 생성·치수 제안 참고(L-055) | 자체 제작, 라이선스 문제 없음 | 없음 | 공사장 바리게이트. 큐브 이름(검정/주황/하양) 기준으로 코드에서 색 입힘 |
+| `assets/map/barricade3.glb` | 3D 모델(Blockbench) | 직접 제작 — ChatGPT 디자인 참고 | 자체 제작, 라이선스 문제 없음 | 없음 | `barricade.glb`를 대체하는 공사장 바리게이트 |
+| `assets/map/office1.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 ChatGPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 사무실 건물 1종. 배경 도시 건물로 사용 |
+| `assets/map/office2.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 ChatGPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 사무실 건물 2종. 배경 도시 건물로 사용 |
+| `assets/map/office3.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 ChatGPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 사무실 건물 3종(간판·화분 포함). 배경 도시 건물로 사용 |
+| `assets/map/light.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 ChatGPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 가로등. 연석 옆에 배치(L-070에서 크기 축소) |
+| `assets/map/light2.glb` | 3D 모델(Blockbench) | 직접 제작 — ChatGPT 디자인 참고(L-090) | 자체 제작, 라이선스 문제 없음 | 없음 | `light.glb`를 대체하는 장식 조명. GLB 자체 Material·색상을 사용 |
+| `assets/map/BB2.glb` | 3D 모델(Blockbench) | 직접 제작 — ChatGPT 디자인 참고(L-089) | 자체 제작, 라이선스 문제 없음 | 없음 | 일반 B구역 건물. `Pillar` 배열을 게이트 판정 좌표에 정렬 |
+| `assets/map/flowerBed1.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 ChatGPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 화단 1종 |
+| `assets/map/flowerBed2.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 ChatGPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 화단 2종 |
+| `assets/map/flowerBed3.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 ChatGPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 화단 3종 |
+| `assets/map/tree2.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 ChatGPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 나무 변종 2종(밑동 포함). tree.glb와 섞어 배치 |
+| `assets/map/tree3.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 ChatGPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 나무 변종 3종. tree.glb와 섞어 배치 |
+| `assets/map/tree4.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 ChatGPT 이미지 생성 참고(L-069) | 자체 제작, 라이선스 문제 없음 | 없음 | 나무 변종 4종. tree.glb와 섞어 배치 |
+| `docs/map/맵분위기.png` | 이미지 (배치 참고 목업) | AI 생성 — ChatGPT 이미지 생성 | 외부 저작물 아님(생성물). 도구 약관 확인 필요 | 없음 | 건물·가로등·화단·나무 배치 아이디어 참고용(L-069) |
+| `assets/map/myCompany.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 ChatGPT 이미지 생성 참고(L-072) | 자체 제작, 라이선스 문제 없음 | 없음 | **L-074에서 `myCompany2.glb`로 교체되며 저장소에서 삭제됨** — 기록은 지우지 않는다 |
 | `assets/map/gauge/timer.png` | 이미지(아이콘) | 직접 제작(L-073) | 자체 제작, 라이선스 문제 없음 | 없음 | 시간 게이지 아이콘 |
 | `assets/map/gauge/booster.png` | 이미지(아이콘) | 직접 제작(L-073) | 자체 제작, 라이선스 문제 없음 | 없음 | 부스터 게이지 아이콘 |
-| `assets/map/myCompany2.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성 참고(L-074) | 자체 제작, 라이선스 문제 없음 | 없음 | 도착 지점 회사 건물 — `myCompany.glb`를 대체(사람이 직접 교체, L-074 참고) |
-| `assets/map/myCompany5.glb` | 3D 모델(Blockbench) | 직접 제작 — GPT 디자인 참고 | 자체 제작, 라이선스 문제 없음 | 없음 | `myCompany2.glb`를 대체하는 도착 지점 회사 건물 |
-| `assets/map/trafficLight.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 GPT 이미지 생성 참고(L-074) | 자체 제작, 라이선스 문제 없음 | 없음 | 신호등 구역 끝 우측 펜스 앞에 설치 |
+| `assets/map/myCompany2.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 ChatGPT 이미지 생성 참고(L-074) | 자체 제작, 라이선스 문제 없음 | 없음 | 도착 지점 회사 건물 — `myCompany.glb`를 대체(사람이 직접 교체, L-074 참고) |
+| `assets/map/myCompany5.glb` | 3D 모델(Blockbench) | 직접 제작 — ChatGPT 디자인 참고 | 자체 제작, 라이선스 문제 없음 | 없음 | `myCompany2.glb`를 대체하는 도착 지점 회사 건물 |
+| `assets/map/trafficLight.glb` | 3D 모델(Blockbench) | 직접 제작 — 형태·치수는 ChatGPT 이미지 생성 참고(L-074) | 자체 제작, 라이선스 문제 없음 | 없음 | 신호등 구역 끝 우측 펜스 앞에 설치 |
 | `assets/map/B7.glb` | 3D 모델(Blockbench) | 직접 제작 — 사용자 확인(L-080) | 자체 제작, 라이선스 문제 없음 | 없음 | B7 전용 T자 건물. GLB 내부 Material·Texture를 그대로 사용 |
 | `assets/cover/cover-keyart.png` | 이미지(정식 표지 키아트) | AI 생성 — OpenAI 내장 이미지 생성(L-075) | 외부 저작물 아님(생성물). 도구 약관 확인 필요 | 없음 | 출근길·스마트폰을 담은 무문자 스타일라이즈드 3D 이미지. 텍스트는 `src/main.js`에서 별도 렌더링 |
-| `sounds/game_start.mp3` | 효과음 | Pixabay (개별 페이지 URL 미확보 — L-099) | Pixabay Content License로 전달받음, 개별 확인 필요 | 불필요(Pixabay 표준 약관 기준) | 시작 버튼·퀴즈 모달 진입 |
-| `sounds/correct.mp3` | 효과음 | Pixabay (개별 페이지 URL 미확보 — L-099) | Pixabay Content License로 전달받음, 개별 확인 필요 | 불필요(Pixabay 표준 약관 기준) | 퀴즈 정답 |
-| `sounds/incorrect.mp3` | 효과음 | Pixabay (개별 페이지 URL 미확보 — L-099) | Pixabay Content License로 전달받음, 개별 확인 필요 | 불필요(Pixabay 표준 약관 기준) | 퀴즈 오답 |
-| `sounds/bell.mp3` | 효과음 | Pixabay (개별 페이지 URL 미확보 — L-099) | Pixabay Content License로 전달받음, 개별 확인 필요 | 불필요(Pixabay 표준 약관 기준) | 퀴즈 카운트다운 3초 남음 |
-| `sounds/dash.mp3` | 효과음 | Pixabay (개별 페이지 URL 미확보 — L-099) | Pixabay Content License로 전달받음, 개별 확인 필요 | 불필요(Pixabay 표준 약관 기준) | 부스터 가속 시작 |
-| `sounds/people_collision.mp3` | 효과음 | Pixabay (개별 페이지 URL 미확보 — L-099) | Pixabay Content License로 전달받음, 개별 확인 필요 | 불필요(Pixabay 표준 약관 기준) | 행인 충돌 |
-| `sounds/game_over_1.mp3` | 효과음 | Pixabay (개별 페이지 URL 미확보 — L-099) | Pixabay Content License로 전달받음, 개별 확인 필요 | 불필요(Pixabay 표준 약관 기준) | 시간 초과 |
-| `sounds/game_over_2.mp3` | 효과음 | Pixabay (개별 페이지 URL 미확보 — L-099) | Pixabay Content License로 전달받음, 개별 확인 필요 | 불필요(Pixabay 표준 약관 기준) | 미사용 — game_over_1로 대체되며 코드에서 안 부름(L-099 참고) |
-| `sounds/bgm.mp3` | 배경음악 | Pixabay (개별 페이지 URL 미확보 — L-100) | Pixabay Content License로 전달받음, 개별 확인 필요 | 불필요(Pixabay 표준 약관 기준) | 접속 시점부터 무한루프 재생 |
+| `sounds/game_start.mp3` | 효과음 | https://pixabay.com/ko/sound-effects/%EC%98%81%ED%99%94-%EB%B0%8F-%ED%8A%B9%EC%88%98-%ED%9A%A8%EA%B3%BC-game-start-317318/ | Pixabay Content License | 불필요 | 시작 버튼·퀴즈 모달 진입 |
+| `sounds/correct.mp3` | 효과음 | https://pixabay.com/ko/sound-effects/%EC%98%81%ED%99%94-%EB%B0%8F-%ED%8A%B9%EC%88%98-%ED%9A%A8%EA%B3%BC-short-success-sound-glockenspiel-treasure-video-game-6346/ | Pixabay Content License | 불필요 | 퀴즈 정답 |
+| `sounds/incorrect.mp3` | 효과음 | https://pixabay.com/ko/sound-effects/%EC%98%81%ED%99%94-%EB%B0%8F-%ED%8A%B9%EC%88%98-%ED%9A%A8%EA%B3%BC-error-notification-08-206492/ | Pixabay Content License | 불필요 | 퀴즈 오답 |
+| `sounds/bell.mp3` | 효과음 | https://pixabay.com/ko/sound-effects/%EC%98%81%ED%99%94-%EB%B0%8F-%ED%8A%B9%EC%88%98-%ED%9A%A8%EA%B3%BC-winner-bell-game-show-91932/ | Pixabay Content License | 불필요 | 퀴즈 카운트다운 3초 남음 |
+| `sounds/dash.mp3` | 효과음 | https://pixabay.com/ko/sound-effects/%EC%98%81%ED%99%94-%EB%B0%8F-%ED%8A%B9%EC%88%98-%ED%9A%A8%EA%B3%BC-cloud-spread-394490/ | Pixabay Content License | 불필요 | 부스터 가속 시작 |
+| `sounds/people_collision.mp3` | 효과음 | https://pixabay.com/ko/sound-effects/%EC%98%81%ED%99%94-%EB%B0%8F-%ED%8A%B9%EC%88%98-%ED%9A%A8%EA%B3%BC-impact-thud-291047/ | Pixabay Content License | 불필요 | 행인 충돌 |
+| `sounds/game_over.mp3` | 효과음 | https://pixabay.com/ko/sound-effects/%EB%AE%A4%EC%A7%80%EC%BB%AC-game-over-417465/ | Pixabay Content License | 불필요 | 시간 초과. L-099 당시 파일명은 `game_over_1.mp3`였고 이후 현재 이름으로 변경 |
+| `sounds/game_clear.mp3` | 효과음 | https://pixabay.com/ko/sound-effects/%EB%AE%A4%EC%A7%80%EC%BB%AC-victory-bell-success-fanfare-576275/ | Pixabay Content License | 불필요 | 도착 성공 |
+| `sounds/game_over_2.mp3` | 효과음 | https://pixabay.com/ko/sound-effects/%EC%98%81%ED%99%94-%EB%B0%8F-%ED%8A%B9%EC%88%98-%ED%9A%A8%EA%B3%BC-negative-beeps-6008/ | Pixabay Content License | 불필요 | 코드에서 사용하지 않아 2026-08-10 삭제. 역사 기록으로 행 유지 |
+| `sounds/bgm.mp3` | 배경음악 | https://pixabay.com/ko/music/%EB%B9%84%EB%94%94%EC%98%A4-%EA%B2%8C%EC%9E%84-game-gaming-minecraft-background-music-377647/ | Pixabay Content License | 불필요 | 접속 시점부터 무한루프 재생 |
+
+Pixabay 라이선스 요약과 FAQ에 따라 콘텐츠는 무료 사용·수정할 수 있고 출처 표기는 의무가
+아니지만, 파일 자체를 독립적으로 재배포할 수는 없다.
+
+- https://pixabay.com/service/license-summary/
+- https://pixabay.com/service/faq/
 
 > 위 이미지는 게임에 들어가는 에셋이 아니라 **기획 단계의 참조 목업**이다. 그래도 여기 적는 것은
 > §4가 "쓰는 순간" 적으라고 정하고 있고, 제출물 4번이 AI 산출물의 출처를 요구하기 때문이다.
